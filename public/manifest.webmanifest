@@ -1,7 +1,9 @@
 {
   "name": "Foundryfolk",
   "short_name": "Foundryfolk",
-  "description": "Build a city, run its logistics and defend it.",
+  "description": "A city-building and logistics game with a story campaign: build production chains, keep the goods moving with your carriers and defend the village against the demons.",
+  "lang": "en",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
