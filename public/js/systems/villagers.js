@@ -13,7 +13,7 @@
   const dist = new Float32Array(SIDE * SIDE), came = new Int32Array(SIDE * SIDE);
   const STEPS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]];
   const options = () => (Config.civils || {}).villagers || {};
-  const enabled = () => Config.civils?.enabled !== false && options().enabled !== false && CityBuilder.Levels?.current?.civils !== false && CityBuilder.Optimizer?.civils !== false;
+  const enabled = () => Config.civils?.enabled !== false && options().enabled !== false && CityBuilder.Levels?.current?.civils !== false && CityBuilder.Optimizer?.civils !== false && (CityBuilder.Optimizer?.villagers ?? 1) > 0;
   const between = ([low, high]) => low + Math.random() * (high - low);
 
   // Kostnad att gå över en ruta (0 = går inte): tom gräsmark; stig billigast, civil byggnad dyr (de går helst runt)

@@ -1,8 +1,9 @@
 /* Optimeraren (js/optimizer.js): mäter bildfrekvensen och slår av det som inte behövs, steg för steg, när spelet blir för segt, och slår på det igen när det går lätt.
    Bara det visuella och "extra": inget som påverkar hur spelet fungerar. Av och på i huvudmenyn (Options: optimizer).
    levels: nivå 1 är första ändringen, nivå 2 lägger till nästa osv. (nivåerna gäller samtidigt). Egenskaperna i en nivå (utom name):
-     villagers: andel av det vanliga antalet invånare (0-1); decor: false = de små detaljerna (lyktstolpar, tunnor...) ritas inte; civils: false = civila byggnader och invånare ritas inte;
-     simpleCarriers: true = bärare ritas som små färgade rutor (ingen bild, ingen animation). */
+     villagers: andel av det vanliga antalet invånare (0-1, 0 = inga alls); decor: false = de små detaljerna (lyktstolpar, tunnor...) ritas inte; civils: false = civila byggnader och invånare ritas inte;
+     simpleCarriers: true = bärare ritas som små färgade rutor (ingen bild, ingen animation); slowSeconds: så många sega sekunder i rad innan just den här nivån läggs på (annars slowSeconds nedan).
+   Ordningen: först försvinner allt som bara gör byn levande (invånare, detaljer, civila byggnader). Det som har en funktion (bärare) ändras sist, och bara om det fortfarande är segt länge. */
 (function (CityBuilder) {
   'use strict';
   CityBuilder.Config.optimizer = {
@@ -23,10 +24,10 @@
       growthMB: 150,      // också när minnet vuxit så här mycket sedan senaste städningen, även under softMB
     },
     levels: [
-      { name: 'Fewer villagers', villagers: .35 },
+      { name: 'No villagers', villagers: 0 },
       { name: 'Hide small details', decor: false },
       { name: 'Hide civil buildings', civils: false },
-      { name: 'Simple carriers', simpleCarriers: true },
+      { name: 'Simple carriers', simpleCarriers: true, slowSeconds: 30 },
     ],
   };
 })(window.CityBuilder);

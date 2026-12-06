@@ -70,7 +70,7 @@
       const levels = CityBuilder.Config.optimizer?.levels || [];
       this.level = Math.max(0, Math.min(levels.length, level));
       Object.assign(this, { villagers: 1, decor: true, civils: true, simpleCarriers: false });
-      for (let i = 0; i < this.level; i++) { const { name, ...changes } = levels[i]; Object.assign(this, changes); }
+      for (let i = 0; i < this.level; i++) { const { name, slowSeconds, ...changes } = levels[i]; Object.assign(this, changes); }
       CityBuilder.Civils?.cull();   // det som nu är avstängt tas också bort ur minnet (växer tillbaka av sig självt när nivån sänks)
     },
 
@@ -145,7 +145,7 @@
 
       if (slow) {
         this.goodRun = 0;
-        if (++this.slowRun >= config.slowSeconds && this.level < config.levels.length) {
+        if (this.level < config.levels.length && ++this.slowRun >= (config.levels[this.level].slowSeconds ?? config.slowSeconds)) {   // nästa nivå kan kräva längre tid (bärarna sist)
           if (this.recoveredAt && time - this.recoveredAt < 15000) this.recoverWait = Math.min(this.recoverWait * 2, config.maxRecoverSeconds);   // steget ner var för tidigt
           this.setLevel(this.level + 1);
           this.slowRun = 0; this.warm = 1;   // ge ändringen en sekund att verka innan nästa mätning
