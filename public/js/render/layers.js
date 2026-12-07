@@ -521,7 +521,9 @@
     return refresh(building, plan);
   };
   const refresh = (building, plan) => {   // mängderna ändras hela tiden: läses varje bild
-    for (const chip of plan.imports) { let have = 0; for (const id of chip.ids) have += building.inputStock[id] || 0; chip.have = have; }
+    plan.missing ??= []; plan.missing.length = 0;
+    for (const chip of plan.imports) { let have = 0; for (const id of chip.ids) have += building.inputStock[id] || 0; chip.have = have; if (have < chip.need) plan.missing.push(chip); }
+    plan.shown = plan.missing.length ? plan.missing : plan.imports;   // saknas något visas bara det (större och tydligare), annars alla insatser
     for (const chip of plan.exports) chip.have = building.outputStock[chip.id] || 0;
     return plan;
   };
@@ -543,10 +545,8 @@
     for (let i = 0; i < count; i++) {
       const chip = chips[i], resource = Config.resources[chip.id], at = left + (i % cols) * (size + bar + 2), row = top + Math.floor(i / cols) * (size + 1);
       const image = resource && Assets.get(resource.image), fill = Math.max(0, Math.min(1, chip.have / chip.capacity));
-      if (chip.input && !chip.have) context.globalAlpha = .5;   // saknas: blek bild
       if (image) context.drawImage(image, at, row, size, size);
       else if (resource) { context.fillStyle = resource.color; context.fillRect(at, row, size, size); }
-      context.globalAlpha = 1;
       const barX = at + size + .5;
       context.fillStyle = chip.input && !chip.have ? 'rgba(200,40,30,.85)' : 'rgba(0,0,0,.7)';
       context.fillRect(barX, row, bar, size);
@@ -752,10 +752,10 @@
         const plan = stockOf(building), warnLeft = building.player === Players.HUMAN ? tileSize * .61 - 3 : tileSize - 1;   // varningsikonen (ui-lagret) pulserar ut till ungefär hit
         if (building.definition.pile) drawStock(context, plan.exports, x + 1, y + tileSize * .3, tileSize - 2, bottom - tileSize * .3);
         else {
-          const share = plan.exports.length + plan.imports.length ? Math.min(.6, Math.max(.3, plan.exports.length / (plan.exports.length + plan.imports.length))) : .5;
+          const share = plan.exports.length + plan.shown.length ? Math.min(.6, Math.max(.3, plan.exports.length / (plan.exports.length + plan.shown.length))) : .5;
           const middle = Math.round(top + (bottom - top) * share);   // gränsen mellan banden: den sida som har flest varor får mest plats
           drawStock(context, plan.exports, x + 1, y + top, signRight - 1, middle - top);
-          drawStock(context, plan.imports, x + 1, y + middle + 1, warnLeft - 1, bottom - middle - 1);
+          drawStock(context, plan.shown, x + 1, y + middle + 1, warnLeft - 1, bottom - middle - 1);
         }
       }
       if (isFinished && building.spellCooldown > 0) { // förtrollare som vilar: lila stapel som fylls tills den kan kasta igen
