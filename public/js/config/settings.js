@@ -5,7 +5,8 @@ CityBuilder.Config.settings = {
   walkSpeed: 1,                  // rutor per sekund på gräs
   buildDurationSeconds: 1,
   inputBufferFactor: 4,           // ett hus håller så många omgångar indata (insats per omgång * detta)
-  outputBufferCapacity: 20,       // max i utbuffert innan producenten pausar
+  outputBufferCapacity: 20,       // max per vara i utbufferten (ett fack per vara): huset pausar först när ingen av dess varor får plats
+  surplusSaleFactor: .25,         // med ett byggt hus med sellsSurplus (myntverket) säljs det som inte får plats i ett fack för så här stor del av marknadens försäljningspris (1 mynt för varor utan pris)
   flushThreshold: 0,             // överskott över detta skickas till lagret
   carriersPerBuilding: 4,
   animalPerChunk: 5,

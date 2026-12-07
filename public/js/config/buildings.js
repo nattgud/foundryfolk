@@ -1196,6 +1196,7 @@ CityBuilder.Config.buildings = {
     color: '#cdbb6a',
     buildCost: { plank: 8, stone: 10, brick: 6, limestone: 4, bronze: 4, hammer: 1 },
     boost: null,
+    sellsSurplus: true,   // så länge det står ett färdigt myntverk blir varor som inte får plats i ett utlager mynt i stället för att gå förlorade (settings.surplusSaleFactor)
     job: {
       kind: 'craft',
       choices: [

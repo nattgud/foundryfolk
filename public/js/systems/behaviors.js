@@ -330,10 +330,7 @@
     // Lämnar det arbetaren bär i huset (jägarens alla varor, annars en)
     deposit(worker, building) {
       if (worker.carriedResource && !building.removed) {
-        for (const [resourceId, amount] of Object.entries(worker.carriedOutputs || { [worker.carriedResource]: 1 })) {
-          building.outputStock[resourceId] = (building.outputStock[resourceId] || 0) + amount;
-          this.note(building, 'make', resourceId, amount);
-        }
+        this.store(building, worker.carriedOutputs || { [worker.carriedResource]: 1 });
         this.addByproducts(building, building.definition.job.byproducts);
       }
       worker.carriedResource = null;
@@ -345,10 +342,48 @@
     addByproducts(building, byproducts) {
       for (const resourceId in byproducts || {}) {
         const amount = byproducts[resourceId];
-        if (building.removed || Utils.sumValues(building.outputStock) + amount > Config.settings.outputBufferCapacity || CityBuilder.Economy.isFull(resourceId, building.player)) continue;
+        if (building.removed || this.room(building, resourceId) < amount || CityBuilder.Economy.isFull(resourceId, building.player)) continue;
         building.outputStock[resourceId] = (building.outputStock[resourceId] || 0) + amount;
         this.note(building, 'make', resourceId, amount);
       }
+    },
+
+    // Utlagret har ett fack per vara (settings.outputBufferCapacity var): en vara som ingen hämtar fyller bara sitt eget fack,
+    // så att huset fortsätter med sina andra varor (jägarens kött stannar inte för att lädret blir liggande)
+    room(building, resourceId) { return Config.settings.outputBufferCapacity - (building.outputStock[resourceId] || 0); },
+    // Står huset still? Bara om ingen av varorna får plats
+    outputsFull(building, outputs) {
+      let any = false;
+      for (const resourceId in outputs) { any = true; if (this.room(building, resourceId) >= outputs[resourceId]) return false; }
+      return any;
+    },
+    // Lägger det tillverkade i utlagret. Det som inte får plats i sitt fack säljs (sellSurplus) eller går förlorat
+    store(building, outputs) {
+      for (const resourceId in outputs) {
+        const amount = outputs[resourceId], kept = Math.max(0, Math.min(amount, this.room(building, resourceId)));
+        if (kept) building.outputStock[resourceId] = (building.outputStock[resourceId] || 0) + kept;
+        this.note(building, 'make', resourceId, amount);
+        if (kept < amount) this.sellSurplus(building, resourceId, amount - kept);
+      }
+    },
+    // Med ett färdigt hus med sellsSurplus (myntverket) blir överskottet mynt, direkt i närmaste lager (bråkdelar sparas i huset till nästa gång)
+    sellSurplus(building, resourceId, amount) {
+      if (resourceId === 'coins' || !this.sellsSurplus(building.player)) return;
+      const Economy = CityBuilder.Economy, total = amount * (Economy.sellPrice(resourceId) ?? 1) * (Config.settings.surplusSaleFactor ?? .25) + (building.surplusCoins || 0);
+      const coins = Math.floor(total);
+      building.surplusCoins = total - coins;
+      if (!coins) return;
+      Economy.addToNearestStorage('coins', coins, building, building.player);
+      Economy.record(building.player, 'make', 'coins', 'surplus', coins);
+    },
+    // Har spelaren ett färdigt hus som säljer överskott? (svaret gäller två sekunder: det frågas vid varje tillverkning)
+    surplusSellers: new Map(),
+    sellsSurplus(player) {
+      const now = performance.now(), cached = this.surplusSellers.get(player);
+      if (cached && now - cached.at < 2000) return cached.has;
+      const has = World.buildings.some(building => building.player === player && building.definition.sellsSurplus && building.buildProgress >= 1 && !building.removed);
+      this.surplusSellers.set(player, { at: now, has });
+      return has;
     },
 
     // ---- Val, boost och aura -----------------------------------------------------------------------------------------
@@ -546,7 +581,7 @@
         return;
       }
       if (!Behaviors.hasRequiredEquipment(building)) { worker.status = 'Saknar verktyg'; return; }
-      if (Utils.sumValues(building.outputStock) >= Config.settings.outputBufferCapacity) { worker.status = Behaviors.fullStatus(building); return; }
+      if (Behaviors.outputsFull(building, job.outputs && Object.keys(job.outputs).length ? job.outputs : { [job.outputResource]: 1 })) { worker.status = Behaviors.fullStatus(building); return; }
 
       if (!Behaviors.eatsReady(building)) { worker.status = Behaviors.eatStatus(building); worker.idleCooldown = 1; return; }
 
@@ -619,11 +654,7 @@
           return;
         }
 
-        if (
-          Utils.sumValues(building.outputStock) +
-          Utils.sumValues(recipe.outputs) >
-          Config.settings.outputBufferCapacity
-        ) {
+        if (Behaviors.outputsFull(building, recipe.outputs)) {
           building.status = Behaviors.fullStatus(building);
           return;
         }
@@ -648,11 +679,7 @@
 
         const outputs = building.craftOutputs || recipe.outputs;
         building.craftOutputs = null;
-        for (const resourceId in outputs) {
-          building.outputStock[resourceId] =
-            (building.outputStock[resourceId] || 0) + outputs[resourceId];
-          Behaviors.note(building, 'make', resourceId, outputs[resourceId]);
-        }
+        Behaviors.store(building, outputs);
         Behaviors.addByproducts(building, recipe.byproducts);
       }
     },

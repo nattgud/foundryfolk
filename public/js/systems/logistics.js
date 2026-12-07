@@ -539,9 +539,10 @@
       const count = World.buildings.length;
       for (const building of this.visitOrder(this.cursor % Math.max(1, count))) {
         if (building.definition.isStorage || building.buildProgress < 1) continue;
-        const job = building.definition.job, produced = job && job.outputs ? Utils.sumValues(job.outputs) : 1, sum = Utils.sumValues(building.outputStock);
-        const pressure = sum >= bufferLimit * 0.5 || sum + produced > bufferLimit || job?.kind === 'garrison'; // halvfull, eller kan inte producera mer = töm allt (garnisonens utlager är överflödigt material: allt hämtas)
+        const job = building.definition.job, garrison = job?.kind === 'garrison';
         for (const resourceId in building.outputStock) {
+          const stock = building.outputStock[resourceId], produced = job?.outputs?.[resourceId] ?? 1;
+          const pressure = garrison || stock >= bufferLimit * 0.5 || stock + produced > bufferLimit;   // varans fack halvfullt, eller rymmer inte nästa omgång = töm det (garnisonens utlager är överflödigt material: allt hämtas)
           const surplus = building.outputStock[resourceId] - (building.outputReserved[resourceId] || 0) - (pressure ? 0 : threshold);
           for (let n = 0; n < surplus; n++) {
             if (building.definition.pile ? this.pileFull(building.player) : this.full(building.player, building)) break;
@@ -683,7 +684,7 @@
       const urgent = task => {
         if (now - task.created > maxWait) return 0;
         const { source, destination } = task;
-        if (!source.definition.isStorage && Utils.sumValues(source.outputStock) >= bufferLimit) return 0;
+        if (!source.definition.isStorage && (source.outputStock[task.resource] || 0) >= bufferLimit) return 0;   // varans fack är fullt
         if (!this.stores(destination) && !destination.inputStock[task.resource]) return 0;
         return 1;
       };
