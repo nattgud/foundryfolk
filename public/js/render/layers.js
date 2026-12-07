@@ -502,17 +502,21 @@
   };
 
   // ---- Lagret på byggnaden ----------------------------------------------------------------------------------------------------
-  // En bricka per vara: varans bild och bredvid en stapel som visar hur fullt varans fack är. Indata: röd tom stapel när varan saknas, annars grön.
-  // Utdata: ljus, orange när facket är nästan fullt och röd när nästa omgång inte får plats (då står huset still för den varan).
+  // En bricka per vara: varans bild och bredvid en stapel som visar hur fullt varans fack är, i en färg som säger om det är okej.
+  // Färgerna betyder samma sak överallt: grön = allt är okej, gul = väntar (det löser sig av sig självt), röd = ett problem som spelaren behöver lösa.
+  //   Indata: grön när det räcker till nästa omgång; gul när det fattas men är på väg eller finns i lagret (bärarna hinner inte); röd när det fattas och inte finns någonstans.
+  //   Utdata: grön när det finns plats; gul när facket är fullt men huset fortsätter med sina andra varor (eller bärarna inte hunnit hämta); röd när huset står still för att inget får plats.
+  //   Byggplats: grön när materialet är på väg; gul när det finns i lagret; röd när det inte finns.
   // Brickorna görs så stora som bandet tillåter och läggs i rader, så att de aldrig hamnar på varandra eller utanför bandet.
   const plans = new WeakMap();   // byggnad -> { at, imports, exports } (vad den tar in och ger ut; byggs om två gånger i sekunden eftersom recept och boost kan ändras)
   const stockOf = building => {
     const now = performance.now(), cached = plans.get(building);
     if (cached && now - cached.at < 500) return refresh(building, cached);
     const trade = CityBuilder.UI?.tradeOf ? CityBuilder.UI.tradeOf(building) : { imports: [], exports: [] }, capacity = Config.settings.outputBufferCapacity;
-    const job = building.definition.job, recipe = job?.kind === 'craft' ? CityBuilder.Behaviors.recipe(building) : job, made = recipe?.outputs || {}, takes = recipe?.inputs || {};
+    const job = building.definition.job, recipe = job?.kind === 'craft' ? CityBuilder.Behaviors.recipe(building) : job, takes = recipe?.inputs || {};
+    const made = recipe?.outputs && Object.keys(recipe.outputs).length ? recipe.outputs : job?.outputResource ? { [job.outputResource]: 1 } : {};
     const plan = {
-      at: now,
+      at: now, made,
       imports: trade.imports.map(entry => ({ ids: entry.ids, id: entry.ids[0], capacity: entry.capacity || CityBuilder.Behaviors.inputBuffer(1), need: takes[entry.ids[0]] || 1, have: 0, input: true })),
       exports: trade.exports.map(entry => ({ ids: entry.ids, id: entry.ids[0], capacity, need: made[entry.ids[0]] || 1, have: 0, input: false })),
     };
@@ -522,14 +526,31 @@
   };
   const refresh = (building, plan) => {   // mängderna ändras hela tiden: läses varje bild
     plan.missing ??= []; plan.missing.length = 0;
-    for (const chip of plan.imports) { let have = 0; for (const id of chip.ids) have += building.inputStock[id] || 0; chip.have = have; if (have < chip.need) plan.missing.push(chip); }
+    for (const chip of plan.imports) {
+      let have = 0, coming = 0;
+      for (const id of chip.ids) { have += building.inputStock[id] || 0; coming += building.incomingCount?.[id] || 0; }
+      chip.have = have;
+      chip.state = have >= chip.need ? OK : coming > 0 || inStorage(chip.ids, building.player) ? WAIT : PROBLEM;
+      if (have < chip.need) plan.missing.push(chip);
+    }
     plan.shown = plan.missing.length ? plan.missing : plan.imports;   // saknas något visas bara det (större och tydligare), annars alla insatser
-    for (const chip of plan.exports) chip.have = building.outputStock[chip.id] || 0;
+    const blocked = CityBuilder.Behaviors.outputsFull(building, plan.made);   // står huset still för att inget av det den gör får plats?
+    for (const chip of plan.exports) {
+      chip.have = building.outputStock[chip.id] || 0;
+      chip.state = chip.have + chip.need <= chip.capacity ? OK : blocked && chip.id in plan.made ? PROBLEM : WAIT;
+    }
     return plan;
   };
+  const OK = '#5fd35f', WAIT = '#e8c547', PROBLEM = '#ff3b2b';
+  const inStorage = (ids, player) => { for (const id of ids) if (Economy.freeAmount(id, player) > 0) return true; return false; };   // bara för varor som fattas
   const siteChips = building => {   // byggplats: det som återstår, stapeln = hur mycket av varan som kommit fram
     const cost = building.definition.buildCost, chips = [];
-    for (const id in cost) { const have = building.inputStock[id] || 0; if (have < cost[id]) chips.push({ id, ids: [id], have, capacity: cost[id], need: 1, input: true }); }
+    for (const id in cost) {
+      const have = building.inputStock[id] || 0;
+      if (have >= cost[id]) continue;
+      const state = building.incomingCount?.[id] > 0 ? OK : inStorage([id], building.player) ? WAIT : PROBLEM;
+      chips.push({ id, ids: [id], have, capacity: cost[id], need: 1, input: true, state });
+    }
     return chips;
   };
   const drawStock = (context, chips, left, top, width, height) => {
@@ -547,15 +568,10 @@
       const image = resource && Assets.get(resource.image), fill = Math.max(0, Math.min(1, chip.have / chip.capacity));
       if (image) context.drawImage(image, at, row, size, size);
       else if (resource) { context.fillStyle = resource.color; context.fillRect(at, row, size, size); }
-      const barX = at + size + .5;
-      context.fillStyle = chip.input && !chip.have ? 'rgba(200,40,30,.85)' : 'rgba(0,0,0,.7)';
-      context.fillRect(barX, row, bar, size);
-      if (fill > 0) {
-        context.fillStyle = chip.input ? (chip.have < chip.need ? '#e0b030' : '#5fd35f')
-          : chip.have + chip.need > chip.capacity ? '#ff3b2b' : fill >= .75 ? '#ffb020' : '#e8dcc8';
-        const h = Math.max(1, size * fill);
-        context.fillRect(barX, row + size - h, bar, h);
-      }
+      const barX = at + size + .5, h = Math.max(1, size * fill);
+      context.fillStyle = 'rgba(0,0,0,.7)'; context.fillRect(barX, row, bar, size);   // tomt fack
+      context.fillStyle = chip.state; context.fillRect(barX, row + size - h, bar, h);   // fyllnaden, i statusfärgen (alltid minst en strimma, så att färgen syns även när det är tomt)
+      if (chip.state !== OK) { context.strokeStyle = chip.state; context.lineWidth = 1; context.strokeRect(barX + .5, row + .5, bar - 1, size - 1); }   // väntar eller problem: hela stapeln får kant i färgen, så att den syns även när facket är tomt
     }
   };
 
