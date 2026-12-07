@@ -488,10 +488,10 @@
     const distinct = new Set(job.choices.map(choice => Object.keys(choice.outputs)[0])).size > 1;
     return distinct ? [made] : Object.keys(recipe.inputs || {}).slice(0, 2);
   };
-  const drawSign = (context, building, x, y, size) => {
-    const resources = signOf(building);
+  const signWidth = (count, size) => count ? size * .36 * count - (count - 1) : 0;
+  const drawSign = (context, building, x, y, size, resources) => {
     if (!resources) return;
-    const s = size * .36, width = s * resources.length - (resources.length - 1), left = x + size - width - 1, top = y + 1;   // uppe till höger
+    const s = size * .36, width = signWidth(resources.length, size), left = x + size - width - 1, top = y + 1;   // uppe till höger
     context.fillStyle = 'rgba(20,16,12,.75)'; context.strokeStyle = 'rgba(232,220,200,.8)'; context.lineWidth = 1;
     context.fillRect(left, top, width, s); context.strokeRect(left + .5, top + .5, width - 1, s - 1);
     resources.forEach((id, i) => {
@@ -499,6 +499,64 @@
       if (icon) context.drawImage(icon, at + 1, top + 1, s - 2, s - 2);
       else if (resource) { context.fillStyle = resource.color; context.fillRect(at + 3, top + 3, s - 6, s - 6); }
     });
+  };
+
+  // ---- Lagret på byggnaden ----------------------------------------------------------------------------------------------------
+  // En bricka per vara: varans bild och bredvid en stapel som visar hur fullt varans fack är. Indata: röd tom stapel när varan saknas, annars grön.
+  // Utdata: ljus, orange när facket är nästan fullt och röd när nästa omgång inte får plats (då står huset still för den varan).
+  // Brickorna görs så stora som bandet tillåter och läggs i rader, så att de aldrig hamnar på varandra eller utanför bandet.
+  const plans = new WeakMap();   // byggnad -> { at, imports, exports } (vad den tar in och ger ut; byggs om två gånger i sekunden eftersom recept och boost kan ändras)
+  const stockOf = building => {
+    const now = performance.now(), cached = plans.get(building);
+    if (cached && now - cached.at < 500) return refresh(building, cached);
+    const trade = CityBuilder.UI?.tradeOf ? CityBuilder.UI.tradeOf(building) : { imports: [], exports: [] }, capacity = Config.settings.outputBufferCapacity;
+    const job = building.definition.job, recipe = job?.kind === 'craft' ? CityBuilder.Behaviors.recipe(building) : job, made = recipe?.outputs || {}, takes = recipe?.inputs || {};
+    const plan = {
+      at: now,
+      imports: trade.imports.map(entry => ({ ids: entry.ids, id: entry.ids[0], capacity: entry.capacity || CityBuilder.Behaviors.inputBuffer(1), need: takes[entry.ids[0]] || 1, have: 0, input: true })),
+      exports: trade.exports.map(entry => ({ ids: entry.ids, id: entry.ids[0], capacity, need: made[entry.ids[0]] || 1, have: 0, input: false })),
+    };
+    for (const id in building.outputStock) if (!plan.exports.some(chip => chip.id === id)) plan.exports.push({ ids: [id], id, capacity, need: 1, have: 0, input: false });   // biprodukter och högar
+    plans.set(building, plan);
+    return refresh(building, plan);
+  };
+  const refresh = (building, plan) => {   // mängderna ändras hela tiden: läses varje bild
+    for (const chip of plan.imports) { let have = 0; for (const id of chip.ids) have += building.inputStock[id] || 0; chip.have = have; }
+    for (const chip of plan.exports) chip.have = building.outputStock[chip.id] || 0;
+    return plan;
+  };
+  const siteChips = building => {   // byggplats: det som återstår, stapeln = hur mycket av varan som kommit fram
+    const cost = building.definition.buildCost, chips = [];
+    for (const id in cost) { const have = building.inputStock[id] || 0; if (have < cost[id]) chips.push({ id, ids: [id], have, capacity: cost[id], need: 1, input: true }); }
+    return chips;
+  };
+  const drawStock = (context, chips, left, top, width, height) => {
+    const count = chips.length;
+    if (!count || width < 5 || height < 4) return;
+    let size = 0, bar = 0, cols = 0;
+    for (let s = Math.min(9, height); s >= 3; s -= .5) {   // största brickan där alla får plats
+      bar = Math.max(1.5, s * .3);
+      cols = Math.floor((width + 1) / (s + bar + 2));
+      if (cols >= 1 && cols * Math.floor((height + 1) / (s + 1)) >= count) { size = s; break; }
+    }
+    if (!size) return;
+    for (let i = 0; i < count; i++) {
+      const chip = chips[i], resource = Config.resources[chip.id], at = left + (i % cols) * (size + bar + 2), row = top + Math.floor(i / cols) * (size + 1);
+      const image = resource && Assets.get(resource.image), fill = Math.max(0, Math.min(1, chip.have / chip.capacity));
+      if (chip.input && !chip.have) context.globalAlpha = .5;   // saknas: blek bild
+      if (image) context.drawImage(image, at, row, size, size);
+      else if (resource) { context.fillStyle = resource.color; context.fillRect(at, row, size, size); }
+      context.globalAlpha = 1;
+      const barX = at + size + .5;
+      context.fillStyle = chip.input && !chip.have ? 'rgba(200,40,30,.85)' : 'rgba(0,0,0,.7)';
+      context.fillRect(barX, row, bar, size);
+      if (fill > 0) {
+        context.fillStyle = chip.input ? (chip.have < chip.need ? '#e0b030' : '#5fd35f')
+          : chip.have + chip.need > chip.capacity ? '#ff3b2b' : fill >= .75 ? '#ffb020' : '#e8dcc8';
+        const h = Math.max(1, size * fill);
+        context.fillRect(barX, row + size - h, bar, h);
+      }
+    }
   };
 
   // Resursen på en ruta (träd, sten, malm, bär ...) ritad på nytt ovanpå distriktet, så att färgen hamnar under resurserna men över marken. Samma bild och spegling som i
@@ -677,18 +735,28 @@
         context.fillText(building.definition.symbol || '?', x + tileSize / 2, y + tileSize / 2 + 1);
       }
       context.globalAlpha = 1;
-      drawSign(context, building, x, y, tileSize);
+      const sign = signOf(building);
+      drawSign(context, building, x, y, tileSize, sign);
 
-      // Platserna på en byggnad (mitten är alltid fri): uppe till vänster det som kommer ut (eller det som saknas på en byggplats), nere till vänster det som går in,
-      // uppe till höger skylten, nere till höger varningsikonen, en tunn guldram runt hela om byggnaden är prioriterad, och längst ner förloppsstapeln. Livsmätaren ligger i överkanten.
-      const shift = building.hp < building.maxHp ? 4 : 0, showStock = renderer.zoom >= .6;   // utzoomat är sifforna ändå oläsliga
+      // Platserna på en byggnad: upptill det som kommer ut (eller det som saknas på en byggplats), nedtill det som går in, uppe till höger skylten (och skiftnyckeln vid lagning),
+      // nere till höger varningsikonen, en tunn guldram runt hela om byggnaden är prioriterad, och längst ner förloppsstapeln. Livsmätaren ligger i överkanten.
+      // Lagerbanden slutar där skylten och varningsplatsen börjar, så att ingen ikon hamnar över en annan (drawStock).
+      const damaged = building.hp < building.maxHp, showStock = renderer.zoom >= .45;   // stapeln syns längre ut än siffror gjorde
+      const wrench = damaged && building.repairActive ? tileSize * .4 : 0, signRight = tileSize - 1 - signWidth(sign ? sign.length : 0, tileSize) - wrench;
+      const top = damaged ? 4 : 1, bottom = tileSize - 6;   // under livsmätaren, över förloppsstapeln
       if (!isFinished) { // byggframsteg
         context.fillStyle = '#000'; context.fillRect(x + 2, y + tileSize - 5, tileSize - 4, 3);
         context.fillStyle = '#5fb55f'; context.fillRect(x + 2, y + tileSize - 5, (tileSize - 4) * building.buildProgress, 3);
-        if (showStock) renderer.drawResourceIcons(context, CityBuilder.Construction.missing(building), x, y + 1 + shift);   // det som ännu ska bäras hit
+        if (showStock && building.needsMaterials) drawStock(context, siteChips(building), x + 1, y + top, signRight - 1, bottom - top);   // det som ska bäras hit: stapeln fylls när det kommer fram
       } else if (!building.definition.isStorage && showStock) {
-        renderer.drawResourceIcons(context, building.inputStock, x, y + tileSize - 17, true);
-        renderer.drawResourceIcons(context, building.outputStock, x, building.definition.pile ? y + tileSize * .42 : y + 1 + shift);
+        const plan = stockOf(building), warnLeft = building.player === Players.HUMAN ? tileSize * .61 - 3 : tileSize - 1;   // varningsikonen (ui-lagret) pulserar ut till ungefär hit
+        if (building.definition.pile) drawStock(context, plan.exports, x + 1, y + tileSize * .3, tileSize - 2, bottom - tileSize * .3);
+        else {
+          const share = plan.exports.length + plan.imports.length ? Math.min(.6, Math.max(.3, plan.exports.length / (plan.exports.length + plan.imports.length))) : .5;
+          const middle = Math.round(top + (bottom - top) * share);   // gränsen mellan banden: den sida som har flest varor får mest plats
+          drawStock(context, plan.exports, x + 1, y + top, signRight - 1, middle - top);
+          drawStock(context, plan.imports, x + 1, y + middle + 1, warnLeft - 1, bottom - middle - 1);
+        }
       }
       if (isFinished && building.spellCooldown > 0) { // förtrollare som vilar: lila stapel som fylls tills den kan kasta igen
         context.fillStyle = '#000'; context.fillRect(x + 2, y + tileSize - 5, tileSize - 4, 3);
@@ -701,8 +769,8 @@
       if (building.hp < building.maxHp) { // skadad byggnad: livsmätare
         context.fillStyle = '#000'; context.fillRect(x + 2, y, tileSize - 4, 3);
         context.fillStyle = '#d65a4a'; context.fillRect(x + 3, y + 1, (tileSize - 6) * Math.max(0, building.hp) / building.maxHp, 1);
-        if (building.repairActive) {   // bärarna står intill och lagar: skiftnyckel medan hp faktiskt stiger (hp-mätaren visar framsteget)
-          context.font = `${Math.round(tileSize * .36)}px sans-serif`; context.textBaseline = 'top'; context.fillText('🔧', x + tileSize - tileSize * .4, y + 4);
+        if (building.repairActive) {   // bärarna står intill och lagar: skiftnyckel medan hp faktiskt stiger (hp-mätaren visar framsteget), till vänster om skylten
+          context.font = `${Math.round(tileSize * .36)}px sans-serif`; context.textBaseline = 'top'; context.fillText('🔧', x + signRight + 1, y + 4);
         }
       }
       const problem = isFinished && !building.paused && building.player === CityBuilder.Players.HUMAN ? building.eff?.problem : null;
