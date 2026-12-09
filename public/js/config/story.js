@@ -1843,113 +1843,91 @@
 			},
 			// 19
 			{
-				name: "The Stolen Crown",
+				name: "For Edda",
 				rivals: 1,
-				ai: 50,
+				ai: 40,
 				races: { 2: "demon" },
 				end: "hq",
+				// Grundproduktion och försvar från start: utan dem hinner spelaren inte stå emot första vågen
+				start: { buildings: ["woodcutter", "woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery", "hunters_cottage", "garrison", "guard_tower", "guard_tower"] },
 				dialogue: [
-					say("pipwick", "[whisper]The crown is here."),
-					say("reeve", "[whisper]The king's crown."),
-					say("pipwick", "Stolen from the royal chamber. The same one in the portrait hall."),
-					say("reeve", "[angry]Onden wore it while issuing orders in the king's name."),
-					say("pipwick", "A stolen crown does not make a king."),
-					say("reeve", "[angry]It made people obey."),
-					say("pipwick", "The seal did that too. Until someone checked the truth behind it."),
+					say("pipwick", "[angry]I found them, Reeve. Onden's forward camp."),
+					say("reeve", "[question]The raiders?"),
+					say("pipwick", "The raiders. And the ones who carried out the ritual. The ones who killed Edda."),
+					say("reeve", "[sad]You want them dead."),
+					say("pipwick", "[angry]I want them to pay."),
+					say("reeve", "I want them stopped before another village burns. Today that is the same thing."),
+					say("pipwick", "Then let's not waste it."),
 				],
 				waves: {
-					from: 120,
-					every: 70,
-					size: [3, 1, 10],
-					kinds: ["swordsman", "archer", "knight", "swordsman"],
-					maxAlive: 12,
+					from: 420,
+					every: 90,
+					size: [2, 2, 8],
+					kinds: ["swordsman", "archer", "swordsman", "archer", "knight"],
+					maxAlive: 10,
 				},
 				events: [
-					// Kronan syns som ett svagt sken i fiendens sal: kameran sveper dit, vakterna står stilla
+					// Kameran visar förtruppens läger (fiendens HQ), genom dimman
 					{
-						id: "crown_hall",
+						id: "forward_camp",
 						at: 0,
-						spawn: [
-							{ id: "hall_guard", image: "images/units/knight.png", race: "demon", count: 6, at: [46, -2], script: [] },
-						],
 						scene: [
-							{ weather: "fog" },
-							{ camera: [36, 0], zoom: 1 },
-							{ scenery: { at: [50, 0], radius: 4, share: 25, add: "runes" } },
-							{ scenery: { at: [50, 0], radius: 5, share: 20, add: "burnt" } },
-							{ scenery: { at: [50, 0], radius: 3, share: 15, add: "fire" } },
-							{ scenery: { at: [47, 4], radius: 3, share: 30, add: "ruin" } },
-							{ camera: [50, 0], zoom: 3 },
-							{ who: "hall_guard", walk: [47, 0] },
-							{ wait: 1 },
-							{ camera: "hq", zoom: 3 },
-							{ weather: "clear" },
-						],
-					},
-					// Ett sändebud i röken: kronan är inte deras att behålla
-					{
-						id: "herald",
-						at: 200,
-						spawn: [{ id: "herald", image: "images/units/knight.png", race: "demon", size: 24, at: [20, 0], script: [] }],
-						scene: [
-							{ camera: "herald", zoom: 4 },
-							{ who: "herald", walk: [8, 0], follow: true },
-							{ who: "herald", say: { text: "[slow]Return what is not yours, Reeve. He will not ask twice.", wait: true } },
-							{ who: "herald", say: { text: "[angry]I was not asking you.", wait: true, speaker: "reeve" } },
-							{ who: "herald", leave: true },
+							{ camera: "rival", zoom: 2 },
+							{ tell: [say("pipwick", "[angry]There. His forward camp. Every raid on the villages starts behind those walls."), say("reeve", "[question]And the ritual?"), say("pipwick", "[sad]Same banners. Same hands. The ones who took Edda's caravan came from there."), say("reeve", "Then that is where it ends.")] },
 							{ camera: "hq", zoom: 3 },
 						],
 					},
+					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före första vågen
 					{
-						id: "storm_over_the_keep",
-						at: 420,
-						weather: "storm",
-						meteors: 20,
-						scene: [
-							{ camera: [50, 0], zoom: 2 },
-							{ tell: [say("pipwick", "[whisper]He is burning the hall to keep us out of it."), say("reeve", "[angry]Then we get there first.")] },
-							{ camera: "hq", zoom: 3 },
-						],
+						id: "armoury",
+						at: 5,
+						give: { sword: 15, shield: 15, bow: 12, leather_armor: 12, club: 10 },
+						scene: [{ tell: [say("pipwick", "I emptied the old armoury. Swords, shields, bows. Train them before the first raid reaches us.")] }],
 					},
-					// Banan slut: kronan bärs ut genom en kedja av bärare
+					// Ondens röst i röken
 					{
-						id: "crown_carried_out",
+						id: "onden_voice",
+						at: 300,
+						scene: [{ tell: [say("narrator", "Smoke drifts over the walls of the camp, and a voice speaks from inside it."), say("onden", "[slow]“She carried my orders too, Reeve. Just like you.”"), say("pipwick", "[angry]Don't you dare speak her name."), say("reeve", "[angry]Let him talk. It will not save his camp.")] }],
+					},
+					// Första fiendebyggnaden faller: Pipwick hittar Eddas bärarmärke
+					{
+						id: "eddas_mark",
+						when: { type: "destroy", id: "any", amount: 1 },
+						scene: [{ tell: [say("pipwick", "[sad]Reeve... This is Edda's carrier mark. They kept it. Like a trophy."), say("reeve", "[sad]Keep it. She should come home with someone who knew her."), say("pipwick", "[angry]Then let's finish this.")] }],
+					},
+					// Banan slut: lägret har fallit
+					{
+						id: "camp_fallen",
 						end: true,
-						spawn: [
-							{ id: "pipwick", image: "images/units/pipwick.png", at: [44, 0], script: [] },
-							{ id: "carriers", image: "images/units/carrier.png", count: 6, at: [44, 1], script: [] },
-						],
 						scene: [
-							{ camera: [50, 0], zoom: 3 },
-							{ scenery: { at: [50, 0], radius: 5, remove: "fire" } },
-							{ who: "pipwick", walk: [50, 0] },
-							{ who: "pipwick", say: { text: "[slow]Careful. It is lighter than it should be.", wait: true } },
-							{ who: "pipwick", walk: "hq", follow: true },
-							{ who: "carriers", walk: "hq", together: true },
+							{ camera: "rival", zoom: 4 },
+							{ tell: [say("pipwick", "[sad]It does not bring her back."), say("reeve", "[sad]No. But no one else will be delivered to him from here.")] },
 							{ camera: "hq", zoom: 3 },
 						],
 					},
 				],
 				after: [
-					say("reeve", "[sad]This is evidence. The king's property, taken when the castle fell."),
-					say("pipwick", "It can show the human settlements who claimed the throne."),
-					say("reeve", "[sad]It cannot undo what happened."),
-					say("pipwick", "No. But it can make the lie harder to maintain."),
-					say("reeve", "Then we keep it safe."),
+					say("reeve", "[sad]The villages to the south will sleep tonight."),
+					say("pipwick", "[sad]Edda used to say a road is only as safe as the people walking it."),
+					say("reeve", "Then we keep walking it. All the way to Onden."),
+					say("pipwick", "[angry]All the way."),
 				],
 			},
 			// 20
 			{
 				name: "The Debt of the Living",
 				rivals: 1,
-				ai: 55,
+				ai: 45,
+				// Grundproduktion och försvar från start: utan dem hinner spelaren inte stå emot första vågen
+				start: { buildings: ["woodcutter", "woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery", "hunters_cottage", "garrison", "guard_tower", "guard_tower"] },
 				races: { 2: "demon" },
 				goals: [more("bread", 40), more("plank", 40)],
 				music: null,
 				waves: {
-					from: 90,
-					every: 60,
-					size: [3, 1, 12],
+					from: 360,
+					every: 80,
+					size: [2, 2, 9],
 					kinds: ["swordsman", "swordsman", "archer", "knight"],
 					maxAlive: 14,
 				},
@@ -1964,6 +1942,8 @@
 					say("reeve", "Because Onden is still doing it. And because I will not leave the next people to face him alone."),
 				],
 				events: [
+					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före första vågen
+					{ id: "armoury", at: 5, give: { sword: 15, shield: 15, bow: 12, leather_armor: 12, club: 10 } },
 					// De överlevande kommer ur dimman i en lång rad, med packning och en vält vagn
 					{
 						id: "arrival",
@@ -2149,14 +2129,16 @@
 			{
 				name: "Onden",
 				rivals: 1,
-				ai: 70,
+				ai: 55,
+				// Grundproduktion och försvar från start: utan dem hinner spelaren inte stå emot första vågen
+				start: { buildings: ["woodcutter", "woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery", "hunters_cottage", "garrison", "guard_tower", "guard_tower"] },
 				races: { 2: "demon" },
 				end: "hq",
 				meteorProof: ["knight"],
 				waves: {
-					from: 100,
-					every: 45,
-					size: [4, 1, 16],
+					from: 300,
+					every: 70,
+					size: [3, 2, 12],
 					kinds: ["swordsman", "archer", "swordsman", "knight", "archer", "knight"],
 					maxAlive: 20,
 				},
@@ -2183,6 +2165,8 @@
 					say("reeve", "[angry]I have learned the difference between choosing violence and obeying someone who profits from it."),
 				],
 				events: [
+					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före första vågen
+					{ id: "armoury", at: 5, give: { sword: 20, shield: 20, bow: 16, leather_armor: 16, iron_armor: 6, horse: 6 } },
 					// Porten: kameran sveper ut mot rökpelaren, vakten står upp, ritualtecken glöder
 					{
 						id: "the_gate",
@@ -2351,7 +2335,7 @@
 			{
 				type: "prose",
 				lines: [
-					"The king's crown was returned to the human settlements. It proved who had taken the throne. It did not restore the people who had been lost.",
+					"Onden's forged orders were shown to the human settlements. They proved who had taken the throne. They did not restore the people who had been lost. Edda's carrier mark hangs in the hall at Thunebrook.",
 					"Records from Farael confirmed that Onden had replaced its king and ruled in his name. His invasion had broken the boundary described in the old grimoire. No one could say who had made that boundary, or what would happen if another demon lord crossed it.",
 					"Other demon lords remained. None was known to have invaded a human kingdom openly. Their silence was not proof of their innocence.",
 				],

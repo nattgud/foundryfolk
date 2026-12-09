@@ -31,7 +31,7 @@
                           scenery: { at, radius, share, add: typ, layer, turn (0-3 kvarts varv medurs), flip (true = spegla) } eller { at, radius, remove: typ | 'all' } (kulisser)
      enter: true          (på ett spawn-steg i en scen) personen börjar på närmaste ruta utom synfältet (kanten av dimman) och går dit 'at' pekar; scenen väntar tills den är framme (spawn: { ..., fog: true } gör samma utanför scener)
      fire: händelse       kör en vanlig händelse (give, weather, ...) en gång
-   Mål (walk, teleport, spawn.at): [dx, dy] (rutor från spelarens HQ), 'hq', ett byggnads-id ('bakery' = närmaste), ett skådespelar-id, { x, y } (absolut ruta),
+   Mål (walk, teleport, spawn.at): [dx, dy] (rutor från spelarens HQ), 'hq', 'rival' (fiendens HQ, eller platsen där det stod), ett byggnads-id ('bakery' = närmaste), ett skådespelar-id, { x, y } (absolut ruta),
      { building: 'bakery' }, { actor: 'baker' }.
 
    Triggers (villkor i en händelses when, slås ihop med de vanliga). Varje post är (värde, villkor) => true/false:
@@ -92,6 +92,11 @@
       if (Array.isArray(target)) return hq ? { x: hq.x + target[0], y: hq.y + target[1], kind: 'tile' } : null;
       if (typeof target === 'string') {
         if (target === 'hq') return hq ? { x: hq.x, y: hq.y, kind: 'building' } : null;
+        if (target === 'rival') {   // fiendens HQ; när det har fallit: platsen där det stod (sparas)
+          const rival = World.hqOf(Players.ENEMY), saved = state();
+          if (rival && !rival.removed) saved.rivalSpot = { x: rival.x, y: rival.y };
+          return saved.rivalSpot ? { x: saved.rivalSpot.x, y: saved.rivalSpot.y, kind: 'tile' } : null;
+        }
         if (state().list.some(item => item.id === target)) return this.resolve({ actor: target }, from);
         return this.resolve({ building: target }, from);
       }
