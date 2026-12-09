@@ -131,6 +131,14 @@
       }
     },
 
+    // Berättelsens kamera (systems/actors.js): spelaren ser det kameran visar, genom dimman, så länge scenen tittar dit (stämpeln förnyas).
+    // Ritningen av dimman görs bara om när platsen eller radien är ny.
+    glimpse(x, y, radius, seconds) {
+      this.stamp(Players.HUMAN, x, y, radius, this.time + seconds);
+      const key = `${this.cellOf(x)},${this.cellOf(y)},${radius}`;
+      if (key !== this.glimpseKey) { this.glimpseKey = key; this.version++; }
+    },
+
     // Stämplar om alla observatörer och bygger om listan över chunkar som någon ser, allt på en gång (vid start och laddning).
     // Under spelet delas omräkningen på PHASES simuleringssteg (se Systems.vision), så att kostnaden blir jämn i stället för en spik varje sekund.
     refresh() {

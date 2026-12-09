@@ -160,11 +160,11 @@
       const selector = who => who && typeof who === 'object' ? { who: UNIT, pick: who.pick || 'trigger', side: who.side || '', kind: who.kind || '' } : { who };
       const stepOf = raw => {
         if (!raw || typeof raw !== 'object') return null;
-        const known = ['spawn', 'enter', 'attack', 'shoot', 'for', 'with', 'hits', 'who', 'walk', 'say', 'leave', 'vanish', 'tell', 'wait', 'camera', 'zoom', 'together', 'follow', 'otherwise', 'letter', 'music', 'give', 'weather', 'tornado', 'super', 'meteors', 'where', 'ground', 'terrain', 'scenery', 'meteor'];
+        const known = ['spawn', 'enter', 'attack', 'shoot', 'for', 'with', 'hits', 'who', 'walk', 'say', 'leave', 'vanish', 'tell', 'wait', 'camera', 'zoom', 'reveal', 'together', 'follow', 'otherwise', 'letter', 'music', 'give', 'weather', 'tornado', 'super', 'meteors', 'where', 'ground', 'terrain', 'scenery', 'meteor'];
         if (Object.keys(raw).some(key => !known.includes(key))) return null;
         let step = null;
         if (raw.spawn && raw.spawn.id && Object.keys(raw.spawn).every(key => ['id', 'image', 'race', 'count', 'at'].includes(key))) { const c = castOf(raw.spawn); step = { type: raw.enter ? 'enter' : 'appear', who: c.id, arg: targetIn(raw.spawn.at) }; }
-        else if (raw.camera !== undefined) step = { type: 'camera', arg: targetIn(raw.camera), ...(raw.zoom ? { zoom: raw.zoom } : {}) };
+        else if (raw.camera !== undefined) step = { type: 'camera', arg: targetIn(raw.camera), ...(raw.zoom ? { zoom: raw.zoom } : {}), ...(raw.reveal !== undefined ? { reveal: raw.reveal } : {}) };
         else if (raw.say && typeof raw.say === 'object' && typeof raw.say.text === 'string') step = { type: 'say', ...selector(raw.who), arg: { text: raw.say.text } };
         else if (raw.attack !== undefined && typeof raw.who === 'string' && raw.leave === undefined && (raw.for === undefined || raw.for === 'once' || raw.for === 'destroy' || +raw.for > 0)) step = { type: 'attack', who: raw.who, arg: targetIn(raw.attack), dur: raw.for ?? 'once', ...(raw.with ? { as: raw.with } : {}), ...(raw.hits ? { hits: raw.hits } : {}) };
         else if (raw.shoot !== undefined && typeof raw.who === 'string') step = { type: 'shoot', who: raw.who, arg: targetIn(raw.shoot), ...(raw.with ? { as: raw.with } : {}) };
@@ -386,7 +386,7 @@
       const who = s.who === UNIT ? `${(PICK_OPT.find(o => o[0] === (s.pick || 'trigger')) || [])[1]}${s.side ? ', ' + SIDE_OPT.find(o => o[0] === s.side)[1] : ''}${s.kind ? ', ' + KIND_OPT.find(o => o[0] === s.kind)[1] : ''}` : s.who || '?';
       switch (s.type) {
         case 'walk': return `${who} går till ${targetText(s.arg)}${s.follow ? ' (kameran följer med)' : ''}`;
-        case 'camera': return `Kameran flyttar till ${targetText(s.arg)}${s.zoom ? ', zoom ' + s.zoom : ''}`;
+        case 'camera': return `Kameran flyttar till ${targetText(s.arg)}${s.zoom ? ', zoom ' + s.zoom : ''}${s.reveal !== undefined ? (+s.reveal ? ', visar ' + s.reveal + ' rutor genom dimman' : ', inget genom dimman') : ''}`;
         case 'attack': return `${who} anfaller ${targetText(s.arg)}${s.as ? ' som ' + s.as : ''}, ${s.dur === 'once' ? 'ett slag' : s.dur === 'destroy' ? 'tills målet är dött' + (s.hits && +s.hits !== 3 ? ' (' + s.hits + ' slag på en person)' : '') : s.dur + ' sekunder'}`;
         case 'shoot': return `${who} skjuter ett skott mot ${targetText(s.arg)}${s.as ? ' (' + s.as + ')' : ' (catapult)'}`;
         case 'appear': return `${who} dyker upp vid ${targetText(s.arg)}`;
@@ -439,7 +439,7 @@
           case 'walk': step = { who, walk: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.follow) step.follow = true; break;
           case 'attack': step = { who, attack: s.arg === TRIGGER ? { trigger: true } : s.arg, for: s.dur ?? 'once' }; if (s.as) step.with = s.as; if (s.dur === 'destroy' && s.hits && +s.hits !== 3) step.hits = +s.hits; break;
           case 'shoot': step = { who, shoot: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.as) step.with = s.as; break;
-          case 'camera': step = { camera: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.zoom) step.zoom = s.zoom; break;
+          case 'camera': step = { camera: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.zoom) step.zoom = s.zoom; if (s.reveal !== undefined) step.reveal = s.reveal; break;
           case 'say': step = { who, say: { text: s.arg.text, wait: true } }; break;
           case 'dialog': step = { tell: s.arg.map(line => ({ who: line.who, text: line.text })) }; break;
           case 'leave': step = { who, leave: true }; break;
@@ -487,8 +487,8 @@
     const soldierKinds = Object.entries(Config.units).filter(([, d]) => d.isSoldier && !d.isMonster).map(([id]) => id);
     const sceneryIds = Object.keys(Config.story.sceneryTypes || {}), weatherIds = Object.keys(Config.settings.weather?.chances || {}), terrainIds = Object.keys(Config.terrain).filter(id => !['water', 'dirt', 'lava'].includes(id));
     const FXD = () => ({ letterText: '', letterGreeting: '', letterFrom: '', letterThrone: false, musicMode: 'set', musicCalm: '', musicBattle: '', battleOff: false, giveRes: resourceIds[0] || 'wood', giveN: 10, weatherType: weatherIds[0] || '', fxNum: '', radius: 0, share: 100, groundTo: 'sand', terrainTo: '', amount: '', scenMode: 'add', scenType: sceneryIds[0] || '', scenLayer: '', scenTurn: 0, scenFlip: false, meteorBig: false, atkFor: 'once', atkSecs: 5, atkHits: 3, atkWith: '' });
-    let castDraft = { id: '', image: defaultImage, race: '', count: 1 }, stepDraft = { who: '', type: 'walk', target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineWho: speakerIds[0] || 'narrator', lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', together: false, parent: null, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() };
-    const resetStep = () => { if (stepDraft.who === UNIT) stepDraft.who = ''; stepDraft = { ...stepDraft, target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', together: false, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() }; };
+    let castDraft = { id: '', image: defaultImage, race: '', count: 1 }, stepDraft = { who: '', type: 'walk', target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineWho: speakerIds[0] || 'narrator', lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, parent: null, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() };
+    const resetStep = () => { if (stepDraft.who === UNIT) stepDraft.who = ''; stepDraft = { ...stepDraft, target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() }; };
     const moodIds = () => Object.keys(Config.story.voice?.moods || { calm: 1 });
     const moodOfLine = text => { const m = /^\[(\w+)\]([\s\S]*)$/.exec(text); return m ? { mood: m[1], text: m[2] } : { mood: 'calm', text }; };
     const lineText = ln => ln.mood && ln.mood !== 'calm' ? `[${ln.mood}]${ln.text}` : ln.text;
@@ -567,7 +567,7 @@
           ${needTarget ? `<div class="row">${STORMS.includes(t) ? 'Plats ' : ''}${select('', [...(STORMS.includes(t) ? [['', 'som vanligt (nära basen)']] : []), ...(stepDraft.keepArg ? [['__keep', 'oförändrat: ' + targetText(stepDraft.keepArg)]] : []), ...targets], stepDraft.target, 'stepDraft.target')}</div>` : ''}
           ${fxForm(t)}
           ${t === 'walk' && !unitWho ? `<div class="row"><label><input type="checkbox" data-bind="stepDraft.follow"${stepDraft.follow ? ' checked' : ''}> Kameran följer med medan hen går</label></div>` : ''}
-          ${t === 'camera' ? `<div class="row">Zoom ${select('', [['', 'oförändrad'], [1, '1 (längst ut)'], [2, '2'], [3, '3'], [4, '4'], [5, '5 (längst in)']], stepDraft.zoom, 'stepDraft.zoom')}</div>` : ''}
+          ${t === 'camera' ? `<div class="row">Zoom ${select('', [['', 'oförändrad'], [1, '1 (längst ut)'], [2, '2'], [3, '3'], [4, '4'], [5, '5 (längst in)']], stepDraft.zoom, 'stepDraft.zoom')}</div><div class="row">Genom dimman ${select('', [['', 'det skärmen visar'], [0, 'inget'], [4, '4 rutor'], [8, '8 rutor'], [12, '12 rutor'], [16, '16 rutor']], stepDraft.reveal, 'stepDraft.reveal')}</div>` : ''}
           ${t === 'say' ? `<div class="row"><input data-bind="stepDraft.text" value="${esc(stepDraft.text)}" placeholder="vad sägs?" style="width:100%"></div><div class="hint" style="margin:0">Personen väntar tills bubblan är klar. Rösten följer med om hen har en.</div>` : ''}
           ${t === 'dialog' ? `<div class="hint" style="margin:0">Replikerna, i ordning:</div>
             ${stepDraft.lines.length ? stepDraft.lines.map((ln, i) => `<div class="step"><span${stepDraft.lineEdit === i ? ' class="ok"' : ''}><b>${esc(ln.who)}</b>${ln.mood !== 'calm' ? ` <i>[${esc(ln.mood)}]</i>` : ''}: ${esc(ln.text)}</span><button class="small" data-act="lEdit" data-i="${i}" title="Redigera">✎</button><button class="small" data-act="lUp" data-i="${i}">↑</button><button class="small" data-act="lDown" data-i="${i}">↓</button><button class="small danger" data-act="lDel" data-i="${i}">✕</button></div>`).join('') : '<p class="hint" style="margin:0">Inga repliker än.</p>'}
@@ -735,7 +735,7 @@
           switch (d.type) {
             case 'attack': step.arg = target; step.dur = d.atkFor === 'secs' ? Math.max(1, +d.atkSecs || 5) : d.atkFor; if (d.atkWith) step.as = d.atkWith; if (d.atkFor === 'destroy' && +d.atkHits > 0 && +d.atkHits !== 3) step.hits = Math.floor(+d.atkHits); break;
             case 'shoot': step.arg = target; if (d.atkWith) step.as = d.atkWith; break;
-            case 'walk': case 'appear': case 'enter': case 'camera': step.arg = target; if (d.type === 'camera' && d.zoom) step.zoom = +d.zoom; break;
+            case 'walk': case 'appear': case 'enter': case 'camera': step.arg = target; if (d.type === 'camera' && d.zoom) step.zoom = +d.zoom; if (d.type === 'camera' && d.reveal !== '' && d.reveal !== undefined) step.reveal = +d.reveal; break;
             case 'say': if (!d.text.trim()) { notice('Skriv vad som sägs.'); return null; } step.arg = { text: d.text.trim(), secs: d.secs || 2 }; break;
             case 'dialog': if (d.lineText.trim()) actions.lineAdd(true); if (!d.lines.length) { notice('Lägg till minst en replik.'); return null; } step.arg = d.lines.map(ln => ({ who: ln.who, text: lineText(ln) })); break;
             case 'wait': step.arg = +d.wait || 1; break;
@@ -766,7 +766,7 @@
         const s = listAt(p)[+i]; resetStep(); Object.assign(stepDraft, { type: s.type, editing: +i, together: !!s.together, follow: !!s.follow, parent: p === undefined ? null : +p, pick: s.pick || 'trigger', side: s.side || '', kind: s.kind || '' });
         if (s.who) stepDraft.who = s.who;
         const a = s.arg;
-        if (['walk', 'attack', 'shoot', 'appear', 'enter', 'camera'].includes(s.type)) { stepDraft.keepArg = s.arg; stepDraft.target = '__keep'; stepDraft.zoom = s.zoom || ''; if (s.type === 'attack') Object.assign(stepDraft, { atkFor: typeof s.dur === 'number' ? 'secs' : s.dur || 'once', atkSecs: typeof s.dur === 'number' ? s.dur : 5, atkHits: s.hits || 3, atkWith: s.as || '' }); else if (s.type === 'shoot') stepDraft.atkWith = s.as || ''; }
+        if (['walk', 'attack', 'shoot', 'appear', 'enter', 'camera'].includes(s.type)) { stepDraft.keepArg = s.arg; stepDraft.target = '__keep'; stepDraft.zoom = s.zoom || ''; stepDraft.reveal = s.reveal ?? ''; if (s.type === 'attack') Object.assign(stepDraft, { atkFor: typeof s.dur === 'number' ? 'secs' : s.dur || 'once', atkSecs: typeof s.dur === 'number' ? s.dur : 5, atkHits: s.hits || 3, atkWith: s.as || '' }); else if (s.type === 'shoot') stepDraft.atkWith = s.as || ''; }
         else if (['ground', 'terrain', 'scenery'].includes(s.type)) { stepDraft.keepArg = a.at; stepDraft.target = '__keep'; Object.assign(stepDraft, { radius: a.radius || 0, share: a.share ?? 100 }); if (s.type === 'ground') stepDraft.groundTo = a.to; else if (s.type === 'terrain') Object.assign(stepDraft, { terrainTo: a.to || '', amount: a.amount ?? '' }); else Object.assign(stepDraft, { scenMode: a.mode, scenType: a.type, scenLayer: a.layer ?? '', scenTurn: a.turn || 0, scenFlip: !!a.flip }); }
         else if (s.type === 'meteor') { stepDraft.keepArg = a.at; stepDraft.target = '__keep'; Object.assign(stepDraft, { radius: a.radius || 0, meteorBig: a.big ? '1' : '' }); }
         else if (STORMS.includes(s.type)) { stepDraft.fxNum = a; if (s.where !== undefined) { stepDraft.keepArg = s.where; stepDraft.target = '__keep'; } else stepDraft.target = ''; }

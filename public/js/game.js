@@ -206,9 +206,13 @@
     },
 
     // Rullar kartan mjukt så att rutan hamnar i mitten (görs bara om den inte redan syns väl)
+    zoomOf(zoomLevel) {   // zoomnivå 1-5 (minst till mest) -> rendererns zoom
+      const limits = CityBuilder.Config.settings.zoom;
+      return CityBuilder.Utils.clamp(limits.min * (limits.max / limits.min) ** ((Math.min(5, zoomLevel) - 1) / 4), limits.min, limits.max);
+    },
     scrollTo(x, y, always, zoomLevel) {   // always: rulla även om rutan redan syns; zoomLevel 1-5 (minst till mest) zoomar samtidigt (berättelsens kamerasteg)
       const renderer = CityBuilder.Renderer, size = renderer.tileSize, fromZoom = renderer.zoom, limits = CityBuilder.Config.settings.zoom;
-      const toZoom = zoomLevel >= 1 ? CityBuilder.Utils.clamp(limits.min * (limits.max / limits.min) ** ((Math.min(5, zoomLevel) - 1) / 4), limits.min, limits.max) : fromZoom;
+      const toZoom = zoomLevel >= 1 ? this.zoomOf(zoomLevel) : fromZoom;
       const viewW = innerWidth / toZoom, viewH = innerHeight / toZoom;
       const goalX = (x + 0.5) * size - viewW / 2, goalY = (y + 0.5) * size - viewH / 2, fromX = renderer.camera.x, fromY = renderer.camera.y;
       if (!always && toZoom === fromZoom && Math.abs(goalX - fromX) < viewW * 0.3 && Math.abs(goalY - fromY) < viewH * 0.3) return;

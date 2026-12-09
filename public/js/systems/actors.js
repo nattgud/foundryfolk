@@ -23,7 +23,7 @@
      shoot: { target: mål, as: soldatsort }
                           skjuter ett enda skott från där skådespelaren står mot målet (en ruta, även en tom; en byggnad; en skådespelare), med hela flygningen, träffen och elden (standard catapult). I en scen: { who: id, shoot: mål, with: soldatsort }.
      tell: [dialograder]  visar en dialog och väntar tills den lästs
-     Scener: event.scene = [ { spawn: spec }, { who: id, walk: mål }, { tell: [rader] }, { wait: s }, { camera: mål, zoom: 1-5 (valfritt) }, ... ]. Stegen sker i ordning, ett i taget (together: true på ett steg = det börjar samtidigt som förra steget, och nästa steg väntar på båda).
+     Scener: event.scene = [ { spawn: spec }, { who: id, walk: mål }, { tell: [rader] }, { wait: s }, { camera: mål, zoom: 1-5 (valfritt), reveal: rutor (valfritt; det kameran visar syns genom dimman under scenen, standard halva skärmen, 0 = inte) }, ... ]. Stegen sker i ordning, ett i taget (together: true på ett steg = det börjar samtidigt som förra steget, och nästa steg väntar på båda).
      Grupp: spawn med count: n skapar n st (id#1 ... id#n) på samma ruta. Ett steg med gruppens id gäller alla: de går med en kort fördröjning var (ett led) och slutar på samma ruta (högst 20 per ruta, resten på rutorna runt); bara den första talar.
      Steg utan person (hela scenen): letter: { lines, signature | throne, greeting } (brev, scenen väntar tills det läses), music: spec | null, give: { resurs: n }, weather: 'rain', tornado: radie, super: radie, meteors: sekunder (+ where: mål),
                           meteor: { at, radius (slumpad ruta inom den), big: true } (en enda meteor, utan varning),
@@ -65,6 +65,7 @@
     return [tile[0] + (k % SPOT_COLS - (SPOT_COLS - 1) / 2) * SPOT_STEP, tile[1] + (Math.floor(k / SPOT_COLS) - (rows - 1) / 2) * SPOT_STEP];
   };
   const frac = x => x - Math.floor(x);
+  const LOOK_EVERY = .5, LOOK_MIN = 4, LOOK_MAX = 12;   // kamerasteg: hur ofta platsen kameran visar stämplas som synlig, och radien i rutor (det skärmen visar, inom gränserna)
   const STUCK_BASE = 15, STUCK_PER_TILE = 1.5;   // sekunder innan en promenad ger upp och teleporterar
 
   const levels = () => CityBuilder.Levels;
@@ -331,13 +332,29 @@
       for (const scene of state().scenes || []) {
         scene.running = scene.running.filter(run => !this.sceneDone(scene, run, dt));
         for (const run of scene.running) if (run.follow) { const unit = this.unitOf(run.who); if (unit) CityBuilder.Game.follow(unit.x, unit.y, dt); }   // walk med follow: kameran följer med
+        if (scene.look && (scene.lookIn = (scene.lookIn || 0) - dt) <= 0) {   // kamerasteget: platsen (eller skådespelaren) kameran visar syns genom dimman
+          scene.lookIn = LOOK_EVERY;
+          const followed = scene.running.find(run => run.follow)?.who, spot = this.resolve(followed ? { actor: followed } : scene.look.at, null);   // kameran följer någon: det är den som syns
+          if (spot) CityBuilder.Vision.glimpse(spot.x + .5, spot.y + .5, scene.look.radius, Config.settings.vision.fade + 1);
+        }
         if (this.watch(scene, dt)) continue;
         let guard = 0;
         while ((!scene.running.length || scene.steps[scene.index]?.together) && scene.index < scene.steps.length && guard++ < 100) {   // together: true = börjar direkt, utan att vänta på förra steget
           {
             const step = scene.steps[scene.index], i = scene.index++;
             let failed = false;   // kunde steget inte göras? Då körs dess otherwise (ett alternativt flöde) i stället
-            if (step.camera !== undefined) { const tile = this.resolve(step.camera?.trigger ? this.triggerSpot(scene) : step.camera, null); if (tile) { CityBuilder.Game.scrollTo(Math.floor(tile.x), Math.floor(tile.y), true, step.zoom); scene.running.push({ kind: 'wait', left: .8 }); } else failed = true; }
+            if (step.camera !== undefined) {
+              const tile = this.resolve(step.camera?.trigger ? this.triggerSpot(scene) : step.camera, null);
+              if (tile) {
+                CityBuilder.Game.scrollTo(Math.floor(tile.x), Math.floor(tile.y), true, step.zoom);
+                scene.running.push({ kind: 'wait', left: .8 });
+                // Det kameran visar syns genom dimman så länge scenen tittar dit (reveal: rutor, 0 = inte). Utan reveal: halva skärmens kortsida vid stegets zoom.
+                const zoom = step.zoom >= 1 ? CityBuilder.Game.zoomOf(step.zoom) : CityBuilder.Renderer.zoom;
+                const radius = step.reveal !== undefined ? Math.max(0, +step.reveal || 0) : Utils.clamp(Math.round(Math.min(innerWidth, innerHeight) / zoom / CityBuilder.Renderer.tileSize / 2), LOOK_MIN, LOOK_MAX);
+                scene.look = radius ? { at: step.camera?.trigger ? { x: tile.x, y: tile.y } : step.camera, radius } : null;
+                scene.lookIn = 0;
+              } else failed = true;
+            }
             else if (step.spawn) { const spot = step.spawn.at?.trigger ? this.triggerSpot(scene) : null, made = step.spawn.at?.trigger && !spot ? null : this.spawn({ ...step.spawn, ...(spot ? { at: spot } : {}), fog: step.enter || undefined, script: [] }); failed = !made && !this.data(step.spawn.id); if (!failed) { (scene.cast ||= []).push(step.spawn.id); if (step.enter) scene.running.push({ kind: 'actor', who: step.spawn.id }); } }
             else if (step.tell) { const mark = `scene:${scene.id}:${i}`; if (!levels().told(mark)) { CityBuilder.Story.tell([{ type: 'dialogue', lines: step.tell, part: 'events', mark }]); scene.running.push({ kind: 'tell', mark }); } }
             else if (step.wait !== undefined && !step.who) scene.running.push({ kind: 'wait', left: +step.wait || 0 });
