@@ -1848,8 +1848,6 @@
 				ai: 40,
 				races: { 2: "demon" },
 				end: "hq",
-				// Grundproduktion och försvar från start: utan dem hinner spelaren inte stå emot första vågen
-				start: { buildings: ["woodcutter", "woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery", "hunters_cottage", "garrison", "guard_tower", "guard_tower"] },
 				dialogue: [
 					say("pipwick", "[angry]I found them, Reeve. Onden's forward camp."),
 					say("reeve", "[question]The raiders?"),
@@ -1919,8 +1917,6 @@
 				name: "The Debt of the Living",
 				rivals: 1,
 				ai: 45,
-				// Grundproduktion och försvar från start: utan dem hinner spelaren inte stå emot första vågen
-				start: { buildings: ["woodcutter", "woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery", "hunters_cottage", "garrison", "guard_tower", "guard_tower"] },
 				races: { 2: "demon" },
 				goals: [more("bread", 40), more("plank", 40)],
 				music: null,
@@ -2130,8 +2126,6 @@
 				name: "Onden",
 				rivals: 1,
 				ai: 55,
-				// Grundproduktion och försvar från start: utan dem hinner spelaren inte stå emot första vågen
-				start: { buildings: ["woodcutter", "woodcutter", "sawmill", "quarry", "farm", "well", "mill", "bakery", "hunters_cottage", "garrison", "guard_tower", "guard_tower"] },
 				races: { 2: "demon" },
 				end: "hq",
 				meteorProof: ["knight"],
