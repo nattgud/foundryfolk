@@ -2310,6 +2310,8 @@
 					},
 					{
 						at: 540,
+						super: 8,
+						where: [30, -15],   // mellan baserna; den vänder bort från båda (Story: spareBases)
 						scene: [
 							{ camera: [8, 0], zoom: 2 },
 							{ tell: [

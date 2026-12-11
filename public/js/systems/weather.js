@@ -232,6 +232,7 @@
       for (const tornado of this.tornadoes) {
         tornado.age += deltaSeconds;
         tornado.angle = (tornado.angle ?? 0) + (Utils.random() - 0.5) * 2 * settings.turn * deltaSeconds;   // slingrar sakta
+        if (tornado.spareBases) for (const hq of Object.values(World.hqs)) if (Utils.distance(tornado.x - hq.x, tornado.y - hq.y) < tornado.radius + 14) { tornado.angle = Math.atan2(tornado.y - hq.y, tornado.x - hq.x); break; }   // vänder bort från varje bas
         const speed = tornado.speed ?? 0.5;
         tornado.x += Math.cos(tornado.angle) * speed * deltaSeconds; tornado.y += Math.sin(tornado.angle) * speed * deltaSeconds;
         if ((tornado.tick = (tornado.tick ?? settings.tickSeconds) - deltaSeconds) <= 0) { tornado.tick += settings.tickSeconds / (tornado.rate ?? 1); this.rip(tornado); }
@@ -607,7 +608,8 @@
     },
 
     // Skada från en meteor eller eld. HQ och enheter med definition.meteorProof skonas. Som lavan: inget larm, bara livet som minskar.
-    harm(target, amount) {
+    harm(target, amount, spare) {
+      if (target.player === spare && spare !== undefined) return;
       if (target.hp == null || target.removed || target.actor || target.type === 'hq' || target.definition?.meteorProof) return;
       target.hp -= amount;
       if (target.hp <= 0) CityBuilder.Combat.kill(target);
@@ -622,7 +624,7 @@
     },
 
     // Meteoren landar: skada inom radien, för ett stort nedslag också ett nedslag i marken, högar som försvinner och eldar
-    strike({ x, y, big }) {
+    strike({ x, y, big, spare }) {   // spare: spelaren som kallade ner meteorerna (skadas inte, och inga eldar)
       const settings = Config.settings.weather.meteor, hit = big ? settings.big : settings.small, tile = World.getTile(x, y), Sound = CityBuilder.Sound, seen = new Set();
       if (!tile) return;
       CityBuilder.Corpses?.clearArea(x + .5, y + .5, hit.radius + .5);   // liken och skeletten där försvinner
@@ -631,26 +633,26 @@
         const building = Utils.distance(dx, dy) <= hit.radius && World.buildingAt(x + dx, y + dy);
         if (!building || seen.has(building)) continue;
         seen.add(building);
-        if (!building.definition.pile) this.harm(building, hit.building);
+        if (!building.definition.pile) this.harm(building, hit.building, spare);
         else if (big) CityBuilder.Combat.kill(building);   // högar går inte att skada, men ett stort nedslag tar dem
       }
-      for (const unit of [...World.units]) if (Utils.distance(unit.x - x - 0.5, unit.y - y - 0.5) <= hit.radius + 0.5) this.harm(unit, hit.unit);
+      for (const unit of [...World.units]) if (Utils.distance(unit.x - x - 0.5, unit.y - y - 0.5) <= hit.radius + 0.5) this.harm(unit, hit.unit, spare);
       if (big) {
         if (!NO_FIRE.has(tile.terrainType) && !World.buildingAt(x, y)) {   // en byggnad som klarade sig står kvar
           const type = Utils.random() < settings.starChance ? 'fallen_star' : 'meteor_crater';
           Utils.assign(tile, Config.terrain[type], { terrainType: type, remainingAmount: Config.terrain[type].resourceAmount, ground: 'dirt', wear: 0 });
           CityBuilder.Pathfinder.clearCache();
         }
-        for (let n = rand(hit.fires); n > 0; n--) this.setFire(x + rand([-hit.radius, hit.radius]), y + rand([-hit.radius, hit.radius]));
-      } else if (Utils.random() < hit.fire) this.setFire(x, y);
+        if (spare === undefined) for (let n = rand(hit.fires); n > 0; n--) this.setFire(x + rand([-hit.radius, hit.radius]), y + rand([-hit.radius, hit.radius]));
+      } else if (spare === undefined && Utils.random() < hit.fire) this.setFire(x, y);
       this.blasts.push({ x, y, age: 0, big });
       Sound?.play(big ? Sound.known('meteor', 'destroyed') : Sound.known('meteor_small', 'hit'), { x, y });
     },
 
     // Trollformeln Meteor Rain: ett meteorregn över platsen i 'seconds' sekunder, efter en kort varning
-    spawnMeteors(x, y, radius, seconds) {
+    spawnMeteors(x, y, radius, seconds, spare) {   // spare: spelaren som kallar ner dem (skonas)
       const settings = Config.settings.weather.meteor;
-      this.conjured.push({ x, y, radius, wait: settings.conjureWarning, next: 0, left: settings.conjureWarning + seconds });
+      this.conjured.push({ x, y, radius, wait: settings.conjureWarning, next: 0, left: settings.conjureWarning + seconds, spare });
       CityBuilder.Sound?.play('alarm');
     },
 
@@ -663,7 +665,7 @@
       if ((storm.wait -= deltaSeconds) > 0 || (storm.next -= deltaSeconds) > 0) return;
       storm.next = between(settings.every);
       const angle = Utils.random() * Math.PI * 2, reach = storm.radius * Math.sqrt(Utils.random());
-      this.meteors.push({ x: Math.round(storm.x + Math.cos(angle) * reach), y: Math.round(storm.y + Math.sin(angle) * reach), age: 0, big: Utils.random() < settings.bigChance });
+      this.meteors.push({ x: Math.round(storm.x + Math.cos(angle) * reach), y: Math.round(storm.y + Math.sin(angle) * reach), age: 0, big: Utils.random() < settings.bigChance, spare: storm.spare });
     },
 
     updateMeteors(deltaSeconds) {
