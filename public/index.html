@@ -58,7 +58,7 @@
   <div id="toast"></div>
 
   <script>
-    var version = "0.9.311";
+    var version = "0.9.317";
     // Musiken fortsätter över en omladdning (ny bana, uppdatering). Systems/sound.js sparar låten och platsen (sessionStorage) när sidan stängs;
     // den startas här, direkt i ett <audio>-element och långt före spelets skript (som laddas först när sidan laddat klart). Sound tar över
     // elementet (window.resumedMusic) när ljudet är igång. Platsen räknas upp med tiden som gått, så att musiken inte hoppar bakåt.
@@ -167,7 +167,7 @@
           // Spelets objekt tas bort från den globala namnrymden: modulerna har redan sina egna referenser, men från konsolen går det inte längre att
           // nå ekonomi, värld och inställningar. Med ?debug i adressen finns det kvar (för utveckling och tester).
           if (!/[?&](debug|editor)\b/.test(location.search)) delete window.CityBuilder;   // EDITOR: ?editor behåller också spelobjektet
-          if (/[?&]editor\b/.test(location.search)) document.head.appendChild(Object.assign(document.createElement('script'), { src: 'js/dev/storyeditor.js' }));   // EDITOR: laddar utvecklarverktyget (ta bort raden och js/dev/)
+          if (/[?&]editor\b/.test(location.search)) document.head.appendChild(Object.assign(document.createElement('script'), { src: 'js/dev/storyeditor.js?v=' + version }));   // EDITOR: laddar utvecklarverktyget (ta bort raden och js/dev/)
         } else {
           console.warn('Initialization failed: CityBuilder.Game.init() is not defined.');
           GameLoading.fail(new Error('Game.init is not defined'));

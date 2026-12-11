@@ -154,8 +154,8 @@
       const { conds, leftover } = condsOf(event);
       sc.conds = conds; Object.assign(extra, leftover);
       // Medverkande: de som står på kartan från början (spawn), och de som dyker upp senare (spawn-steg)
-      const castOf = spec => { let c = sc.cast.find(x => x.id === spec.id); if (!c) { c = { id: spec.id, image: spec.image, race: spec.race || '', count: spec.count || 1, at: null }; sc.cast.push(c); } return c; };
-      const specs = [].concat(event.spawn || []), plain = spec => spec.id && Object.keys(spec).every(key => ['id', 'image', 'race', 'count', 'at', 'script'].includes(key)) && !(spec.script || []).length;
+      const castOf = spec => { let c = sc.cast.find(x => x.id === spec.id); if (!c) { c = { id: spec.id, image: spec.image, race: spec.race || '', count: spec.count || 1, ...(spec.size ? { size: spec.size } : {}), ...(spec.gap ? { gap: spec.gap } : {}), at: null }; sc.cast.push(c); } return c; };
+      const specs = [].concat(event.spawn || []), plain = spec => spec.id && Object.keys(spec).every(key => ['id', 'image', 'race', 'count', 'size', 'gap', 'at', 'script'].includes(key)) && !(spec.script || []).length;
       if (specs.every(plain)) for (const spec of specs) castOf(spec).at = spec.at; else extra.spawn = event.spawn;
       const selector = who => who && typeof who === 'object' ? { who: UNIT, pick: who.pick || 'trigger', side: who.side || '', kind: who.kind || '' } : { who };
       const stepOf = raw => {
@@ -163,13 +163,13 @@
         const known = ['spawn', 'enter', 'attack', 'shoot', 'for', 'with', 'hits', 'who', 'walk', 'say', 'leave', 'vanish', 'tell', 'wait', 'camera', 'zoom', 'reveal', 'together', 'follow', 'otherwise', 'letter', 'music', 'give', 'weather', 'tornado', 'super', 'meteors', 'where', 'ground', 'terrain', 'scenery', 'meteor'];
         if (Object.keys(raw).some(key => !known.includes(key))) return null;
         let step = null;
-        if (raw.spawn && raw.spawn.id && Object.keys(raw.spawn).every(key => ['id', 'image', 'race', 'count', 'at'].includes(key))) { const c = castOf(raw.spawn); step = { type: raw.enter ? 'enter' : 'appear', who: c.id, arg: targetIn(raw.spawn.at) }; }
+        if (raw.spawn && raw.spawn.id && Object.keys(raw.spawn).every(key => ['id', 'image', 'race', 'count', 'size', 'gap', 'at'].includes(key))) { const c = castOf(raw.spawn); step = { type: raw.enter ? 'enter' : 'appear', who: c.id, arg: targetIn(raw.spawn.at), ...(raw.enter && raw.enter !== true ? { dir: raw.enter } : {}) }; }
         else if (raw.camera !== undefined) step = { type: 'camera', arg: targetIn(raw.camera), ...(raw.zoom ? { zoom: raw.zoom } : {}), ...(raw.reveal !== undefined ? { reveal: raw.reveal } : {}) };
         else if (raw.say && typeof raw.say === 'object' && typeof raw.say.text === 'string') step = { type: 'say', ...selector(raw.who), arg: { text: raw.say.text } };
-        else if (raw.attack !== undefined && typeof raw.who === 'string' && raw.leave === undefined && (raw.for === undefined || raw.for === 'once' || raw.for === 'destroy' || +raw.for > 0)) step = { type: 'attack', who: raw.who, arg: targetIn(raw.attack), dur: raw.for ?? 'once', ...(raw.with ? { as: raw.with } : {}), ...(raw.hits ? { hits: raw.hits } : {}) };
+        else if (raw.attack !== undefined && typeof raw.who === 'string' && (raw.for === undefined || raw.for === 'once' || raw.for === 'destroy' || +raw.for > 0)) step = { type: 'attack', who: raw.who, arg: targetIn(raw.attack), dur: raw.for ?? 'once', ...(raw.with ? { as: raw.with } : {}), ...(raw.hits ? { hits: raw.hits } : {}), ...(raw.leave ? { left: raw.leave } : {}) };
         else if (raw.shoot !== undefined && typeof raw.who === 'string') step = { type: 'shoot', who: raw.who, arg: targetIn(raw.shoot), ...(raw.with ? { as: raw.with } : {}) };
         else if (raw.walk !== undefined && typeof raw.who === 'string') step = { type: 'walk', who: raw.who, arg: targetIn(raw.walk), ...(raw.follow ? { follow: true } : {}) };
-        else if (raw.leave && typeof raw.who === 'string') step = { type: 'leave', who: raw.who };
+        else if (raw.leave && typeof raw.who === 'string') step = { type: 'leave', who: raw.who, ...(raw.leave !== true ? { dir: raw.leave } : {}) };
         else if (raw.vanish && typeof raw.who === 'string') step = { type: 'vanish', who: raw.who };
         else if (Array.isArray(raw.tell)) step = { type: 'dialog', arg: raw.tell.map(line => ({ who: line.who, text: line.text })) };
         else if (raw.wait !== undefined) step = { type: 'wait', arg: raw.wait };
@@ -390,10 +390,10 @@
         case 'attack': return `${who} anfaller ${targetText(s.arg)}${s.as ? ' som ' + s.as : ''}, ${s.dur === 'once' ? 'ett slag' : s.dur === 'destroy' ? 'tills målet är dött' + (s.hits && +s.hits !== 3 ? ' (' + s.hits + ' slag på en person)' : '') : s.dur + ' sekunder'}`;
         case 'shoot': return `${who} skjuter ett skott mot ${targetText(s.arg)}${s.as ? ' (' + s.as + ')' : ' (catapult)'}`;
         case 'appear': return `${who} dyker upp vid ${targetText(s.arg)}`;
-        case 'enter': return `${who} kommer fram ur dimman och går till ${targetText(s.arg)}`;
+        case 'enter': return `${who} kommer fram ur dimman${s.dir ? ' (från hållet ' + targetText(s.dir) + ')' : ''} och går till ${targetText(s.arg)}`;
         case 'say': return `${who} säger i en pratbubbla${s.together ? ' (medan det ovanför pågår)' : ''}: “${s.arg.text}”`;
         case 'dialog': return `Dialog: ${s.arg.map(line => `${line.who || '?'}: “${line.text}”`).join(' / ')}`;
-        case 'leave': return `${who} lämnar scenen (går mot dimman)`;
+        case 'leave': return s.dir ? `${who} lämnar scenen (går mot ${targetText(s.dir)} och försvinner i dimman eller in i byggnaden)` : `${who} lämnar scenen (går mot dimman)`;
         case 'vanish': return `${who} försvinner`;
         case 'wait': return `Väntar ${s.arg} s`;
         case 'letter': return `Brev: “${String(s.arg.text).split('\n')[0].slice(0, 50)}…” (scenen väntar tills det är läst)`;
@@ -428,21 +428,21 @@
       const out = compile({ id: sc.id, conds: withConds ? sc.conds : [], effects: [], extra: withConds ? sc.extra : null });
       Object.assign(out, fxOf(sc));   // whileFog
       const cast = new Map(sc.cast.map(c => [c.id, c]));
-      const specOf = (c, at) => { const spec = { id: c.id, image: c.image }; if (c.race) spec.race = c.race; if (c.count > 1) spec.count = c.count; spec.at = at; return spec; };
+      const specOf = (c, at) => { const spec = { id: c.id, image: c.image }; if (c.race) spec.race = c.race; if (c.count > 1) spec.count = c.count; if (c.size) spec.size = c.size; if (c.gap) spec.gap = c.gap; spec.at = at; return spec; };
       out.spawn = sc.cast.filter(c => c.at).map(c => ({ ...specOf(c, c.at), script: [] }));
       const selectorOf = s => { const sel = { pick: s.pick || 'trigger' }; if (s.side) sel.side = s.side; if (s.kind) sel.kind = s.kind; return sel; };
       const compileStep = s => {
         let step;
         const who = s.who === UNIT ? selectorOf(s) : s.who;
         switch (s.type) {
-          case 'appear': case 'enter': step = { spawn: specOf(cast.get(s.who) || { id: s.who, image: '' }, s.arg === TRIGGER ? { trigger: true } : s.arg) }; if (s.type === 'enter') step.enter = true; break;
+          case 'appear': case 'enter': step = { spawn: specOf(cast.get(s.who) || { id: s.who, image: '' }, s.arg === TRIGGER ? { trigger: true } : s.arg) }; if (s.type === 'enter') step.enter = s.dir || true; break;
           case 'walk': step = { who, walk: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.follow) step.follow = true; break;
-          case 'attack': step = { who, attack: s.arg === TRIGGER ? { trigger: true } : s.arg, for: s.dur ?? 'once' }; if (s.as) step.with = s.as; if (s.dur === 'destroy' && s.hits && +s.hits !== 3) step.hits = +s.hits; break;
+          case 'attack': step = { who, attack: s.arg === TRIGGER ? { trigger: true } : s.arg, for: s.dur ?? 'once' }; if (s.as) step.with = s.as; if (s.dur === 'destroy' && s.hits && +s.hits !== 3) step.hits = +s.hits; if (s.left) step.leave = s.left; break;
           case 'shoot': step = { who, shoot: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.as) step.with = s.as; break;
           case 'camera': step = { camera: s.arg === TRIGGER ? { trigger: true } : s.arg }; if (s.zoom) step.zoom = s.zoom; if (s.reveal !== undefined) step.reveal = s.reveal; break;
           case 'say': step = { who, say: { text: s.arg.text, wait: true } }; break;
           case 'dialog': step = { tell: s.arg.map(line => ({ who: line.who, text: line.text })) }; break;
-          case 'leave': step = { who, leave: true }; break;
+          case 'leave': step = { who, leave: s.dir || true }; break;
           case 'vanish': step = { who, vanish: true }; break;
           case 'wait': step = { wait: +s.arg || 1 }; break;
           case 'letter': { const lines = String(s.arg.text || '').split('\n').map(line => line.trim()).filter(Boolean); step = { letter: { lines } }; if (s.arg.greeting) step.letter.greeting = s.arg.greeting; if (s.arg.throne) step.letter.throne = true; else if (s.arg.from) step.letter.signature = s.arg.from; break; }
@@ -488,7 +488,7 @@
     const sceneryIds = Object.keys(Config.story.sceneryTypes || {}), weatherIds = Object.keys(Config.settings.weather?.chances || {}), terrainIds = Object.keys(Config.terrain).filter(id => !['water', 'dirt', 'lava'].includes(id));
     const FXD = () => ({ letterText: '', letterGreeting: '', letterFrom: '', letterThrone: false, musicMode: 'set', musicCalm: '', musicBattle: '', battleOff: false, giveRes: resourceIds[0] || 'wood', giveN: 10, weatherType: weatherIds[0] || '', fxNum: '', radius: 0, share: 100, groundTo: 'sand', terrainTo: '', amount: '', scenMode: 'add', scenType: sceneryIds[0] || '', scenLayer: '', scenTurn: 0, scenFlip: false, meteorBig: false, atkFor: 'once', atkSecs: 5, atkHits: 3, atkWith: '' });
     let castDraft = { id: '', image: defaultImage, race: '', count: 1 }, stepDraft = { who: '', type: 'walk', target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineWho: speakerIds[0] || 'narrator', lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, parent: null, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() };
-    const resetStep = () => { if (stepDraft.who === UNIT) stepDraft.who = ''; stepDraft = { ...stepDraft, target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() }; };
+    const resetStep = () => { if (stepDraft.who === UNIT) stepDraft.who = ''; stepDraft = { ...stepDraft, target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, pick: 'trigger', side: '', kind: '', follow: false, dir: '', keepDir: null, ...FXD() }; };
     const moodIds = () => Object.keys(Config.story.voice?.moods || { calm: 1 });
     const moodOfLine = text => { const m = /^\[(\w+)\]([\s\S]*)$/.exec(text); return m ? { mood: m[1], text: m[2] } : { mood: 'calm', text }; };
     const lineText = ln => ln.mood && ln.mood !== 'calm' ? `[${ln.mood}]${ln.text}` : ln.text;
@@ -567,6 +567,7 @@
           ${needTarget ? `<div class="row">${STORMS.includes(t) ? 'Plats ' : ''}${select('', [...(STORMS.includes(t) ? [['', 'som vanligt (nära basen)']] : []), ...(stepDraft.keepArg ? [['__keep', 'oförändrat: ' + targetText(stepDraft.keepArg)]] : []), ...targets], stepDraft.target, 'stepDraft.target')}</div>` : ''}
           ${fxForm(t)}
           ${t === 'walk' && !unitWho ? `<div class="row"><label><input type="checkbox" data-bind="stepDraft.follow"${stepDraft.follow ? ' checked' : ''}> Kameran följer med medan hen går</label></div>` : ''}
+          ${t === 'enter' || t === 'leave' ? `<div class="row">${t === 'enter' ? 'Kommer från' : 'Går mot'} ${select('', [['', 'närmaste dimma'], ...(stepDraft.keepDir ? [['__keep', 'oförändrat: ' + targetText(stepDraft.keepDir)]] : []), ...targets.filter(([v]) => v !== TRIGGER && v !== '__map')], stepDraft.dir, 'stepDraft.dir')}</div>` : ''}
           ${t === 'camera' ? `<div class="row">Zoom ${select('', [['', 'oförändrad'], [1, '1 (längst ut)'], [2, '2'], [3, '3'], [4, '4'], [5, '5 (längst in)']], stepDraft.zoom, 'stepDraft.zoom')}</div><div class="row">Genom dimman ${select('', [['', 'det skärmen visar'], [0, 'inget'], [4, '4 rutor'], [8, '8 rutor'], [12, '12 rutor'], [16, '16 rutor']], stepDraft.reveal, 'stepDraft.reveal')}</div>` : ''}
           ${t === 'say' ? `<div class="row"><input data-bind="stepDraft.text" value="${esc(stepDraft.text)}" placeholder="vad sägs?" style="width:100%"></div><div class="hint" style="margin:0">Personen väntar tills bubblan är klar. Rösten följer med om hen har en.</div>` : ''}
           ${t === 'dialog' ? `<div class="hint" style="margin:0">Replikerna, i ordning:</div>
@@ -750,10 +751,11 @@
             case 'scenery': if (d.scenMode === 'add' && !d.scenType) { notice('Välj en kuliss.'); return null; } step.arg = { ...area(target), mode: d.scenMode, type: d.scenType, layer: d.scenLayer, turn: +d.scenTurn || 0, flip: !!d.scenFlip }; break;
           }
           if (d.type === 'walk' && d.follow && who !== UNIT) step.follow = true;
+          if ((d.type === 'enter' || d.type === 'leave') && d.dir) step.dir = d.dir === '__keep' ? d.keepDir : d.dir;
           if (d.parent === null && d.together && (d.editing === null ? list.length : d.editing) > 0) step.together = true;
           return step;
         };
-        const put = step => { if (d.editing !== null) { if (d.parent === null && list[d.editing]?.otherwise) step.otherwise = list[d.editing].otherwise; list[d.editing] = step; } else list.push(step); resetStep(); };
+        const put = step => { if (d.editing !== null) { if (step.type === 'attack' && list[d.editing]?.left) step.left = list[d.editing].left; if (d.parent === null && list[d.editing]?.otherwise) step.otherwise = list[d.editing].otherwise; list[d.editing] = step; } else list.push(step); resetStep(); };
         const target = d.target === '__keep' ? d.keepArg : d.target === '' ? undefined : d.target;
         if (d.target === '__map' && (TARGETED.includes(d.type) || STORMS.includes(d.type))) {   // "en plats på kartan": väntar på ett klick, och steget byggs med rutan
           if (!build(null) && !['walk', 'attack', 'shoot', 'appear', 'enter', 'camera', 'ground', 'terrain', 'scenery', 'meteor'].includes(d.type)) return;
@@ -765,6 +767,7 @@
       sEdit: ({ i, p }) => {
         const s = listAt(p)[+i]; resetStep(); Object.assign(stepDraft, { type: s.type, editing: +i, together: !!s.together, follow: !!s.follow, parent: p === undefined ? null : +p, pick: s.pick || 'trigger', side: s.side || '', kind: s.kind || '' });
         if (s.who) stepDraft.who = s.who;
+        if (s.dir) { stepDraft.keepDir = s.dir; stepDraft.dir = '__keep'; }
         const a = s.arg;
         if (['walk', 'attack', 'shoot', 'appear', 'enter', 'camera'].includes(s.type)) { stepDraft.keepArg = s.arg; stepDraft.target = '__keep'; stepDraft.zoom = s.zoom || ''; stepDraft.reveal = s.reveal ?? ''; if (s.type === 'attack') Object.assign(stepDraft, { atkFor: typeof s.dur === 'number' ? 'secs' : s.dur || 'once', atkSecs: typeof s.dur === 'number' ? s.dur : 5, atkHits: s.hits || 3, atkWith: s.as || '' }); else if (s.type === 'shoot') stepDraft.atkWith = s.as || ''; }
         else if (['ground', 'terrain', 'scenery'].includes(s.type)) { stepDraft.keepArg = a.at; stepDraft.target = '__keep'; Object.assign(stepDraft, { radius: a.radius || 0, share: a.share ?? 100 }); if (s.type === 'ground') stepDraft.groundTo = a.to; else if (s.type === 'terrain') Object.assign(stepDraft, { terrainTo: a.to || '', amount: a.amount ?? '' }); else Object.assign(stepDraft, { scenMode: a.mode, scenType: a.type, scenLayer: a.layer ?? '', scenTurn: a.turn || 0, scenFlip: !!a.flip }); }

@@ -13,7 +13,9 @@
                           Config.story.speakers (samma id, samma namn som bildfilen, eller speaker) skrivs texten ut med dess röst (voice: false stänger av). for = sekunder kvar efter sista tecknet (utan värde räknas tiden efter textens längd, se Bubbles.stay).
                           Manuset går vidare direkt, eller med wait: true först när bubblan är borta (räknat från att den syns)
      follow: true         (på ett walk-steg) kameran följer skådespelaren medan den går. together: true på ett say-steg = den pratar medan den gör sitt förra steg (t.ex. går)
-     leave: true          går mot närmaste ruta som spelaren inte ser (dimman) och försvinner när den inte syns längre
+     leave: true | mål    går mot närmaste ruta som spelaren inte ser (dimman) och försvinner när den inte syns längre. Med ett mål går den ditåt i stället och försvinner när den inte syns eller är framme:
+                          'hq' eller en annan byggnad = den går in där, [dx, dy] eller 'rival' = åt det hållet.
+                          Ingen blir kvar: den som är färdig, inte är med i en pågående scen och inte väntas av en senare händelse lämnar av sig själv (se sweep).
      kill: id | { actor: id, leave: 'blood' | 'corpse' | 'skeleton' | ['blood','corpse'] | 'none' }
                           en annan skådespelare dör och ersätts av en kuliss (blodpöl som standard)
      attack: { target: mål, for: 'once' | sekunder | 'destroy', as: soldatsort, hits: n, leave: 'blood' ... }
@@ -29,7 +31,7 @@
                           meteor: { at, radius (slumpad ruta inom den), big: true } (en enda meteor, utan varning),
                           ground: { at, radius, share, to: 'grass' | 'dirt' | 'sand' } (marken), terrain: { at, radius, share, to: terrängtyp (utan = behåll), amount } (träd, malm, berg ... på marken; to: 'grass' = tom),
                           scenery: { at, radius, share, add: typ, layer, turn (0-3 kvarts varv medurs), flip (true = spegla) } eller { at, radius, remove: typ | 'all' } (kulisser)
-     enter: true          (på ett spawn-steg i en scen) personen börjar på närmaste ruta utom synfältet (kanten av dimman) och går dit 'at' pekar; scenen väntar tills den är framme (spawn: { ..., fog: true } gör samma utanför scener)
+     enter: true          (på ett spawn-steg i en scen) personen börjar på närmaste ruta utom synfältet (kanten av dimman) och går dit 'at' pekar; scenen väntar tills den är framme (spawn: { ..., fog: true } gör samma utanför scener). Med ett mål i stället för true kommer den från det hållet: enter: 'rival', enter: [dx, dy]
      fire: händelse       kör en vanlig händelse (give, weather, ...) en gång
    Mål (walk, teleport, spawn.at): [dx, dy] (rutor från spelarens HQ), 'hq', 'rival' (fiendens HQ, eller platsen där det stod), ett byggnads-id ('bakery' = närmaste), ett skådespelar-id, { x, y } (absolut ruta),
      { building: 'bakery' }, { actor: 'baker' }.
@@ -56,6 +58,7 @@
   const LEAVE_LAYER = { blood: 0, corpse: 1, skeleton: 1 };
   const layerOf = type => LEAVE_LAYER[type] ?? (/^(corpse|skeleton)\d*$/.test(type) ? 1 : 0);   // lik och skelett ligger ovanpå blod, även de enskilda bilderna (corpse3, skeleton1)
   const EFFECTS = ['music', 'give', 'weather', 'tornado', 'super', 'meteors', 'meteor', 'ground', 'terrain', 'scenery'];   // steg utan person (se effect)
+  const OPEN = new Set(['grass']);
   const GROUP_GAP = .1, GROUP_MAX = 100, PER_TILE = 20;   // grupp: sekunder mellan två medlemmars start, högst så många på en ruta (resten flödar över till rutorna runt)
   // Rutorna kring målet i den ordning de fylls: målrutan först, sedan de närmaste
   const TILE_ORDER = (() => { const list = []; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) list.push([dx, dy]); return list.sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1] || a[1] - b[1] || a[0] - b[0]); })();
@@ -66,6 +69,7 @@
   };
   const frac = x => x - Math.floor(x);
   const LOOK_EVERY = .5, LOOK_MIN = 4, LOOK_MAX = 12;   // kamerasteg: hur ofta platsen kameran visar stämplas som synlig, och radien i rutor (det skärmen visar, inom gränserna)
+  const EDGE_COST = 3, SWEEP_EVERY = 2;   // dyraste ruta någon kommer ur dimman på eller går bort mot (träd går bra, sten och myr inte); hur ofta kvarglömda skådespelare letas upp
   const STUCK_BASE = 15, STUCK_PER_TILE = 1.5;   // sekunder innan en promenad ger upp och teleporterar
 
   const levels = () => CityBuilder.Levels;
@@ -133,13 +137,22 @@
       return { kind: 'tile', x: Math.floor(tile.x) + .5, y: Math.floor(tile.y) + .5, thing: { x: Math.floor(tile.x) + .5, y: Math.floor(tile.y) + .5, removed: false } };
     },
 
-    // Närmaste ruta som går att gå på och som spelaren inte ser (kanten av dimman) runt (cx, cy); null om allt syns
-    hiddenNear(cx, cy, first = 1, gap = 1) {
-      const Vision = CityBuilder.Vision;
+    // Närmaste ruta som är lätt att gå på och som spelaren inte ser (kanten av dimman) runt (cx, cy); null om allt syns. toward: en ruta åt det håll som ska provas först (annars öster)
+    hiddenNear(cx, cy, first = 1, gap = 1, toward = null) {
+      const Vision = CityBuilder.Vision, base = toward && (toward.x !== cx || toward.y !== cy) ? Math.atan2(toward.y - cy, toward.x - cx) : 0;
+      if (toward) for (let step = 0; step < 9; step++) {   // rakt åt det hållet, annars så lite åt sidan som möjligt (högst 45 grader)
+        const angle = base + (step & 1 ? 1 : -1) * Math.ceil(step / 2) / 32 * Math.PI * 2;
+        for (let radius = first, hidden = 0; radius <= 80 && hidden < 4; radius += gap) {   // de första rutorna i dimman åt det hållet: den första som är lätt att gå på
+          const x = Math.round(cx + Math.cos(angle) * radius), y = Math.round(cy + Math.sin(angle) * radius);
+          if (Vision.visible(Players.HUMAN, x + .5, y + .5)) continue;
+          if (CityBuilder.Pathfinder.tileCost(x, y) <= EDGE_COST) return { x, y, kind: 'tile' };
+          hidden++;
+        }
+      }
       for (let radius = first; radius <= 80; radius += gap) {
         for (let step = 0; step < 32; step++) {
           const angle = step / 32 * Math.PI * 2, x = Math.round(cx + Math.cos(angle) * radius), y = Math.round(cy + Math.sin(angle) * radius);
-          if (!Vision.visible(Players.HUMAN, x + .5, y + .5) && Number.isFinite(CityBuilder.Pathfinder.tileCost(x, y))) return { x, y, kind: 'tile' };
+          if (!Vision.visible(Players.HUMAN, x + .5, y + .5) && CityBuilder.Pathfinder.tileCost(x, y) <= EDGE_COST) return { x, y, kind: 'tile' };
         }
       }
       return null;
@@ -157,8 +170,8 @@
       if (!from) { console.warn(`Actors: spawn ${spec.id} has no valid position`); return null; }
       let at = from.kind === 'building' ? { x: from.x, y: from.y + 1 } : from, script = spec.script || [];
       if (spec.fog) {   // kommer ur dimman: börjar på närmaste ruta utom synfältet och går som första steg dit 'at' pekar
-        const edge = this.hiddenNear(at.x, at.y);
-        if (edge) { script = [{ walk: spec.at ?? 'hq' }, ...script]; at = edge; }
+        const edge = this.hiddenNear(at.x, at.y, 1, 1, spec.fog === true ? null : this.resolve(spec.fog));
+        if (edge) { const late = spec.group ? (spec.nth - 1) * (spec.gap ?? GROUP_GAP) : 0; script = [...(late ? [{ wait: late }] : []), { walk: spec.at ?? 'hq' }, ...script]; at = edge; }   // en grupp kommer i ett led
       }
       const data = {
         group: spec.group, nth: spec.nth, slot: spec.slot, gap: spec.gap,
@@ -314,6 +327,7 @@
         if (spec.add) {
           if (!CityBuilder.Config.story.sceneryTypes?.[spec.add]) return false;
           for (const { x, y } of tiles) {
+            if (radius && (!OPEN.has(World.getTile(x, y)?.terrainType) || World.buildingAt(x, y))) continue;   // utspridda kulisser hamnar bara på fri mark, aldrig på en resurs, i vatten eller under ett hus
             if (World.scenery.get(Utils.tileKey(x, y))?.some(item => item.type === spec.add)) continue;
             const item = { type: spec.add, x, y, layer: +spec.layer || layerOf(spec.add), ...(spec.turn & 3 ? { turn: spec.turn & 3 } : {}), ...(spec.flip ? { flip: true } : {}) };
             saved.leftovers.push(item); World.addScenery(item.type, item.x, item.y, item.layer, item.turn, item.flip);
@@ -360,7 +374,7 @@
                 scene.lookIn = 0;
               } else failed = true;
             }
-            else if (step.spawn) { const spot = step.spawn.at?.trigger ? this.triggerSpot(scene) : null, made = step.spawn.at?.trigger && !spot ? null : this.spawn({ ...step.spawn, ...(spot ? { at: spot } : {}), fog: step.enter || undefined, script: [] }); failed = !made && !this.data(step.spawn.id); if (!failed) { (scene.cast ||= []).push(step.spawn.id); if (step.enter) scene.running.push({ kind: 'actor', who: step.spawn.id }); } }
+            else if (step.spawn) { const spot = step.spawn.at?.trigger ? this.triggerSpot(scene) : null, made = step.spawn.at?.trigger && !spot ? null : this.spawn({ ...step.spawn, ...(spot ? { at: spot } : {}), fog: step.enter?.trigger ? true : step.enter || undefined, script: [] }); failed = !made && !this.data(step.spawn.id); if (!failed) { (scene.cast ||= []).push(step.spawn.id); if (step.enter) for (const data of [this.data(step.spawn.id), ...this.members(step.spawn.id)]) if (data && !data.gone) scene.running.push({ kind: 'actor', who: data.id }); } }
             else if (step.tell) { const mark = `scene:${scene.id}:${i}`; if (!levels().told(mark)) { CityBuilder.Story.tell([{ type: 'dialogue', lines: step.tell, part: 'events', mark }]); scene.running.push({ kind: 'tell', mark }); } }
             else if (step.wait !== undefined && !step.who) scene.running.push({ kind: 'wait', left: +step.wait || 0 });
             else if (step.letter) { const mark = `scene:${scene.id}:${i}`; if (!levels().told(mark)) { CityBuilder.Story.tell([{ type: 'letter', letter: step.letter, mark }]); scene.running.push({ kind: 'tell', mark }); } }   // ett brev: scenen väntar tills det är läst
@@ -401,9 +415,25 @@
       if (saved.scenes) saved.scenes = saved.scenes.filter(scene => { const going = scene.index < scene.steps.length || scene.running.length; if (!going) levels().markTold(`scene:${scene.id}:done`); return going; });   // en klar scen märks (villkoret { scene: id })
     },
 
+    // Ingen skådespelare blir stående. Den som har gjort klart sitt manus, inte är med i en pågående scen och inte pekas ut av någon händelse som är kvar (who, act, attack, when ...) går bort av sig själv.
+    // Dialoger räknas inte (där är who en talare), och inte heller spawn (en ny med samma id ersätter den gamla).
+    sweep() {
+      const idle = state().list.filter(data => !data.gone && !data.act && data.index >= data.script.length);
+      if (!idle.length) return;
+      const events = CityBuilder.Story.chapter?.events || [], scenes = state().scenes || [];
+      if (this.refsOf !== events) { this.refsOf = events; this.refs = events.map(event => JSON.stringify(event, (key, value) => ['tell', 'letter', 'spawn'].includes(key) ? undefined : value)); }
+      const waiting = this.refs.filter((text, i) => events[i].repeat || !levels().told('event:' + i));
+      for (const data of idle) {
+        const names = [data.id, data.group].filter(Boolean);
+        if (scenes.some(scene => scene.cast?.some(id => names.includes(id)) || scene.steps.slice(scene.index).some(step => names.includes(step.who)))) continue;
+        if (!waiting.some(text => names.some(name => text.includes(`"${name}"`)))) this.setScript(data.id, [{ leave: true }]);
+      }
+    },
+
     // ---- själva uppdateringen ----
     update(deltaSeconds) {
       this.updateScenes(deltaSeconds);
+      if ((this.sweepIn = (this.sweepIn || 0) - deltaSeconds) <= 0) { this.sweepIn = SWEEP_EVERY; this.sweep(); }
       for (const data of state().list) {
         if (data.gone) continue;
         const unit = this.unitOf(data.id);
@@ -492,18 +522,19 @@
       // Med wait väntar manuset tills bubblan är borta (och, om den talar, tills hela texten sagts): tiden räknas från att bubblan syns, inte från att steget börjar
       update(data, arg, dt, act) { return !act.wait || !act.handle || act.handle.done || act.elapsed > 60; },
     },
-    // Lämnar scenen: går mot närmaste ruta utom spelarens synfält och försvinner så snart den inte syns (eller är framme, eller inte kommer fram)
+    // Lämnar scenen: går mot närmaste ruta utom spelarens synfält, eller mot ett mål (en byggnad: går in där), och försvinner så snart den inte syns (eller är framme, eller inte kommer fram)
     leave: {
       start(data, arg, act, unit) {
         const cx = Math.floor(unit.x), cy = Math.floor(unit.y);
-        let best = Actors.hiddenNear(cx, cy, 2, 2);
+        let best = arg === true ? null : Actors.resolve(arg, { x: cx, y: cy });
+        best ||= Actors.hiddenNear(cx, cy, 2, 2);
         if (!best) {   // allt syns: gå bort från basen
           const hq = Actors.hq(), away = hq ? Math.atan2(unit.y - hq.y, unit.x - hq.x) : 0;
           best = { x: Math.round(cx + Math.cos(away) * 70), y: Math.round(cy + Math.sin(away) * 70), kind: 'tile' };
         }
         act.tile = best; act.limit = STUCK_BASE + Utils.distance(best.x - unit.x, best.y - unit.y) * STUCK_PER_TILE;
         unit.pathFailed = false; data.arrived = false;
-        unit.stepQueue = [Jobs.walkTo(best.x, best.y, false)];
+        unit.stepQueue = [Jobs.walkTo(best.x, best.y, best.kind !== 'tile')];
       },
       update(data, arg, dt, act, unit) {
         if (!act.tile) { Actions.leave.start(data, arg, act, unit); return false; }
