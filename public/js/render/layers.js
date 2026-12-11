@@ -862,6 +862,11 @@
       unit.lastX = shownAtX; unit.lastY = shownAtY;
 
       const pixelX = shownAtX * tileSize, pixelY = shownAtY * tileSize;
+      if (definition.aura) {   // missfärgad mark runt en boss (definition.aura = radie i rutor)
+        const radius = definition.aura * tileSize, glow = context.createRadialGradient(pixelX, pixelY, 0, pixelX, pixelY, radius);
+        glow.addColorStop(0, 'rgba(90,0,20,.55)'); glow.addColorStop(.6, 'rgba(60,0,30,.3)'); glow.addColorStop(1, 'rgba(40,0,20,0)');
+        context.fillStyle = glow; context.fillRect(pixelX - radius, pixelY - radius, radius * 2, radius * 2);
+      }
       if (image) {
         const size = definition.imageSize;
         // 150 ms eftersläp så att enheten inte växlar mellan gå och stå mellan bildrutor

@@ -434,6 +434,7 @@ Object.assign(CityBuilder.Config.units, {
 		...MONSTER_DEFAULTS,
 		boss: true,
 		name: "Onden",
+		aura: 7,   // mörkröd missfärgning runt honom (rutor)
 		image: "images/units/demon/greater_demon.png",
 		maxHp: 1800,
 		armor: 6,

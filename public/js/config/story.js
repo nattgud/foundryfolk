@@ -2275,7 +2275,6 @@
 					},
 					{
 						at: 300,
-						tornado: 6,
 						scene: [
 							{ camera: [20, 0], zoom: 2 },
 							{ tell: [
@@ -2287,6 +2286,8 @@
 							{ camera: "hq", zoom: 3 },
 						],
 					},
+					// Meteorer faller hela banan runt Onden och fiendens HQ
+					{ id: "onden_meteors", at: 20, meteors: 1200, where: "rival" },
 					// Pipwick kommer med de sista förråden genom stormen, med en vagn
 					{
 						id: "pipwick_arrives",
@@ -2309,7 +2310,6 @@
 					},
 					{
 						at: 540,
-						super: 8,
 						scene: [
 							{ camera: [8, 0], zoom: 2 },
 							{ tell: [
