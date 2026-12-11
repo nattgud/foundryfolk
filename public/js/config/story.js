@@ -1555,7 +1555,7 @@
 			{
 				name: "The Outer Hold",
 				rivals: 1,
-				ai: 30,
+				ai: 42,
 				races: { 2: "demon" },
 				end: "hq",
 					start: { buildings: [
@@ -1596,7 +1596,7 @@
 			{
 				name: "The Broken Catapult",
 				rivals: 1,
-				ai: 34,
+				ai: 44,
 				races: { 2: "demon" },
 				goals: [more("stone", 60), { key: "m:destroy:any", type: "destroy", id: "any", amount: 3 }],
 				start: { buildings: [
@@ -1845,7 +1845,7 @@
 			{
 				name: "For Edda",
 				rivals: 1,
-				ai: 40,
+				ai: 46,
 				races: { 2: "demon" },
 				end: "hq",
 				start: { buildings: [
@@ -1885,13 +1885,6 @@
 					say("reeve", "I want them stopped before another village burns. Today that is the same thing."),
 					say("pipwick", "Then let's not waste it."),
 				],
-				waves: {
-					from: 420,
-					every: 90,
-					size: [2, 2, 8],
-					kinds: ["swordsman", "archer", "swordsman", "archer", "knight"],
-					maxAlive: 10,
-				},
 				events: [
 					// Kameran visar förtruppens läger (fiendens HQ), genom dimman
 					{
@@ -1903,7 +1896,7 @@
 							{ camera: "hq", zoom: 3 },
 						],
 					},
-					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före första vågen
+					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före fiendens första anfall
 					{
 						id: "armoury",
 						at: 5,
@@ -1944,17 +1937,10 @@
 			{
 				name: "The Debt of the Living",
 				rivals: 1,
-				ai: 45,
+				ai: 49,
 				races: { 2: "demon" },
 				goals: [more("bread", 40), more("plank", 40)],
 				music: null,
-				waves: {
-					from: 360,
-					every: 80,
-					size: [2, 2, 9],
-					kinds: ["swordsman", "swordsman", "archer", "knight"],
-					maxAlive: 14,
-				},
 				dialogue: [
 					say("survivor", "[angry]We know who gave the order."),
 					say("reeve", "[angry]Then you know I was deceived."),
@@ -1966,7 +1952,7 @@
 					say("reeve", "Because Onden is still doing it. And because I will not leave the next people to face him alone."),
 				],
 				events: [
-					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före första vågen
+					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före fiendens första anfall
 					{ id: "armoury", at: 5, give: { sword: 15, shield: 15, bow: 12, leather_armor: 12, club: 10 } },
 					// De överlevande kommer ur dimman i en lång rad, med packning och en vält vagn
 					{
@@ -2153,17 +2139,10 @@
 			{
 				name: "Onden",
 				rivals: 1,
-				ai: 55,
+				ai: 58,
 				races: { 2: "demon" },
 				end: "hq",
 				meteorProof: ["knight"],
-				waves: {
-					from: 300,
-					every: 70,
-					size: [3, 2, 12],
-					kinds: ["swordsman", "archer", "swordsman", "knight", "archer", "knight"],
-					maxAlive: 20,
-				},
 				dialogue: [
 					say("narrator", "Smoke gathers at the last gate, and a voice speaks from it."),
 					say("onden", "[slow]“At last. The servant who broke kingdoms for me.”"),
@@ -2187,7 +2166,7 @@
 					say("reeve", "[angry]I have learned the difference between choosing violence and obeying someone who profits from it."),
 				],
 				events: [
-					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före första vågen
+					// Vapen och rustningar från start, så att garnisonen och tornen kan träna soldater före fiendens första anfall
 					{ id: "armoury", at: 5, give: { sword: 20, shield: 20, bow: 16, leather_armor: 16, iron_armor: 6, horse: 6 } },
 					// Porten: kameran sveper ut mot rökpelaren, vakten står upp, ritualtecken glöder
 					{

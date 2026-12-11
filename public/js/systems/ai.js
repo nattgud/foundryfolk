@@ -187,7 +187,8 @@
         let state = this.players.get(player);
         if (!state) {   // slumpad starttid (seedad), så att alla datorspelare inte tänker i samma steg
           this.current = player;
-          this.players.set(player, state = { timer: Utils.random() * this.interval(), blocked: {}, short: {}, relieved: {} });
+          this.players.set(player, state = { timer: Utils.random() * this.interval(), blocked: {}, short: {}, relieved: {}, restUntil: gameSeconds() + Config.ai.attack.restSeconds });   // efter en laddning kommer inget anfall direkt
+          for (const building of World.buildings) if (building.player === player && Garrison.isGarrison(building)) Garrison.setStance(building, 'defend');   // äldre sparningar har dem i attackläge
         }
         this.moveFlag(player, state);
         if ((state.timer -= deltaSeconds) > 0) continue;
@@ -301,10 +302,10 @@
 
     decide(player, state) {
       const census = this.census(player);
-      const ready = this.ready(player), target = ready && this.enemyTarget(player, state);
+      const ready = this.ready(player), target = (ready || state.raid) && this.enemyTarget(player, state);
       const attacking = !!target && gameSeconds() >= Config.ai.attack.afterSeconds;   // anfaller först efter en tid, och bara om den sett något av motståndaren
-      this.setStance(player, attacking ? 'attack' : 'defend');
-      state.flagGoal = attacking ? { x: target.x, y: target.y } : null;
+      const scouting = !target && (ready || !!state.raid);                            // vet inte var motståndaren finns: en ensam soldat letar
+      this.raid(player, state, scouting ? this.patrolGoal(player, state) : attacking ? target : null, scouting);
 
       const view = this.survey(player, state, census);
       this.reclaim(player, state, census);
@@ -580,22 +581,79 @@
       return producer;
     },
 
-    // ---- Anfall: samma sätt som spelaren (attackläge och en flagga som flyttas mot fienden, se flags.js) --------
+    // ---- Anfall: en grupp soldater följer en flagga som flyttas mot fienden (se flags.js), resten stannar hemma som försvar --------
 
-    // Redo för krig: från en viss bana, och när armén är stor nog
-    ready(player) {
+    // Så många soldater datorn vill ha innan den går i krig (oändligt på banor där den inte anfaller)
+    armyGoal() {
       const { fromLevel, soldiers: [base, extra, cap] } = Config.ai.attack, level = this.level();
-      return level >= fromLevel && Garrison.soldiersOf(player) >= Math.min(cap, base + extra * (level - fromLevel));
+      return level >= fromLevel ? Math.min(cap, base + extra * (level - fromLevel)) : Infinity;
+    },
+    ready(player) { return Garrison.soldiersOf(player) >= this.armyGoal(); },
+
+    // Anfallsgruppen (state.raid: { units, size, flag, movedAt, activeAt }): skickas iväg när tillräckligt många soldater är hemma, och slåss tills nästan ingen är kvar.
+    // Bara gruppens soldater (unit.raid) följer flaggan, så nytränade soldater stannar hemma tills nästa grupp är stor nog. Gruppen sparas inte: efter en laddning är alla hemma igen.
+    // En spanare (scout) är en grupp på en soldat som går runt basen (patrolGoal) tills den sett något av motståndaren.
+    raid(player, state, target, scout) {
+      const { share, minHome, retreat, idleSeconds, restSeconds } = Config.ai.attack, now = CityBuilder.Combat.time;
+      const raid = state.raid;
+      if (raid) {
+        raid.units = raid.units.filter(unit => !unit.removed);
+        for (const unit of raid.units) raid.activeAt = Math.max(raid.activeAt, unit.lastAttackAt ?? 0);
+        const idle = now - raid.activeAt > idleSeconds;
+        if (idle) delete state.lead;   // ingenting att slåss mot där: ledtråden var gammal (observe ger en ny när något syns)
+        const found = raid.scout && !scout;
+        if (!target || idle || raid.scout !== scout || raid.units.length <= Math.floor(raid.size * retreat)) {
+          for (const unit of raid.units) unit.raid = false;
+          state.raid = null;
+          if (!found) state.restUntil = gameSeconds() + restSeconds;   // en spanare som hittat motståndaren kan följas av ett anfall direkt
+        }
+      } else if (target && gameSeconds() >= state.restUntil) {
+        const homes = this.garrisonsOf(player), inside = homes.reduce((sum, building) => sum + Garrison.inside(building), 0);
+        const goal = this.armyGoal(), size = Math.min(scout ? 1 : Math.round(goal * share), inside - minHome);
+        if (inside >= goal && size > 0) {
+          const hq = World.hqOf(player), away = building => Utils.distance(building.x - hq.x, building.y - hq.y), units = [];
+          for (const building of homes.sort((a, b) => away(b) - away(a))) {   // längst från basen först: de närmast vaktar den
+            if (units.length >= size) break;
+            units.push(...Garrison.deploy(building, null, size - units.length));
+          }
+          for (const unit of units) unit.raid = true;
+          state.raid = { units, size, scout, flag: null, movedAt: now, activeAt: now };
+        }
+      }
+      state.flagGoal = state.raid ? { x: target.x, y: target.y } : null;
     },
 
-    // Flaggan flyttas mot anfallsmålet (Flags.advance begränsar takten och stegen), och tas bort när datorn inte anfaller
+    // Spanarens nästa mål: en punkt på ringen där motståndaren bör bo (samma ring som explore, men från motsatt håll). Ny punkt när den är framme, eller när den inte kommer vidare.
+    patrolGoal(player, state) {
+      const hq = World.hqOf(player), raid = state.raid, [near, far] = Config.world.rivalDistance, ring = (near + far) / 2, turn = Config.ai.explore.step / ring;
+      const patrol = state.patrol ??= { angle: (Utils.hash(player, 21, Config.world.seed) + .5) * 2 * Math.PI };
+      const stuck = raid ? CityBuilder.Combat.time - raid.movedAt > Config.ai.attack.patrolSeconds : true;
+      const there = raid?.flag && patrol.goal && Utils.distance(raid.flag.x - patrol.goal.x, raid.flag.y - patrol.goal.y) < 2 && this.gathered(raid, raid.flag);
+      if (patrol.goal && !stuck && !there) return patrol.goal;
+      for (let tries = 0; tries < 2 * Math.PI / turn; tries++) {
+        patrol.angle += turn;
+        const x = Math.round(hq.x + Math.cos(patrol.angle) * ring), y = Math.round(hq.y + Math.sin(patrol.angle) * ring), tile = World.getTile(x, y);
+        if (tile && Number.isFinite(Config.terrain[tile.terrainType].walkCost)) { patrol.goal = { x, y }; break; }   // vatten och berg hoppas över
+      }
+      if (raid) raid.movedAt = CityBuilder.Combat.time;
+      return patrol.goal;
+    },
+
+    // Har gruppen samlats vid flaggan, eller väntat länge nog på eftersläntrare?
+    gathered(raid, flag) {
+      const { gather, gatherSeconds } = Config.ai.attack, now = CityBuilder.Combat.time, radius = CityBuilder.Flags.radius();
+      if (raid.flag !== flag) { raid.flag = flag; raid.movedAt = raid.activeAt = now; }
+      if (now - raid.movedAt >= gatherSeconds) return true;
+      let alive = 0, near = 0;
+      for (const unit of raid.units) if (!unit.removed) { alive++; if (Utils.distance(unit.x - flag.x - .5, unit.y - flag.y - .5) <= radius) near++; }
+      return near >= alive * gather;
+    },
+
+    // Flaggan flyttas mot anfallsmålet när gruppen hunnit fram (Flags.advance begränsar takten och stegen), och tas bort när datorn inte anfaller
     moveFlag(player, state) {
-      if (state.flagGoal) CityBuilder.Flags.advance(player, state.flagGoal);
-      else if (CityBuilder.Flags.of(player)) CityBuilder.Flags.set(player, 0, 0, true);
-    },
-
-    setStance(player, stance) {
-      for (const building of World.buildings) if (building.player === player && Garrison.isGarrison(building)) Garrison.setStance(building, stance);
+      const flag = CityBuilder.Flags.of(player);
+      if (!state.flagGoal) { if (flag) CityBuilder.Flags.set(player, 0, 0, true); }
+      else if (!flag || this.gathered(state.raid, flag)) CityBuilder.Flags.advance(player, state.flagGoal);
     },
 
     // Datorn har fog of war som spelaren: den vet bara det den sett. Här läggs sådant på minnet: Vision.knows kommer ihåg sedda
@@ -660,7 +718,7 @@
 
       const next = this.need(player, state, census, 'watchtower', []);
       if (next === WAIT) return true;
-      if (next === BLOCKED) { scouting.angle += step / ring; return false; }   // platsen gick inte att bygga på: hoppa över den
+      if (next === BLOCKED) return false;
       if (next !== 'watchtower') { this.place(player, state, next); return true; }
 
       const goal = { x: hq.x + Math.cos(scouting.angle) * ring, y: hq.y + Math.sin(scouting.angle) * ring };
@@ -673,7 +731,9 @@
       const reached = fromDistance <= stride;                                    // inom räckhåll: bygg på ringen, annars ett steg dit
       const point = reached ? goal : { x: from.x + (goal.x - from.x) / fromDistance * stride, y: from.y + (goal.y - from.y) / fromDistance * stride };
       this.place(player, state, next, this.free({ x: Math.round(point.x), y: Math.round(point.y) }, Config.buildings.watchtower, 8));
-      if (reached) scouting.angle += step / ring;
+      const failed = state.blocked[next] > this.time;                            // platsen gick inte att bygga på: hoppa över just den, och prova nästa redan vid nästa beslut
+      if (failed) delete state.blocked[next];
+      if (reached || failed) scouting.angle += step / ring;
       return true;
     },
 

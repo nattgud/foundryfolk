@@ -16,6 +16,10 @@
    blockedSeconds: väntetid innan en byggnad som inte gick att placera provas igen.
    explore: när datorn inte vet var motståndaren finns bygger den utkikstorn i en ring runt sig (på rivalDistance): step = avstånd mellan tornen
             (rutor, under maxBuildDistance), maxScouts = högsta antal utkikstorn.
+   attack: datorn anfaller från bana fromLevel, tidigast afterSeconds in i spelet, bara om den sett något av motståndaren och när den har [start, +per bana, tak] soldater hemma.
+           Då går en anfallsgrupp: andelen share av det antalet, även om armén hunnit bli större. Resten (minst minHome) stannar hemma som försvar. Gruppen slåss tills högst andelen retreat
+           är kvar, och nästa grupp går tidigast restSeconds senare och när armén är stor nog igen. Flaggan flyttas vidare när andelen gather av gruppen hunnit fram, eller efter gatherSeconds. En grupp som varken kommer vidare eller slåss på idleSeconds går hem.
+           Vet datorn inte var motståndaren finns när armén är stor nog letar en ensam soldat (också före afterSeconds), med ny riktning efter patrolSeconds utan att komma vidare.
    lookouts: utkikstorn för att hitta råvaror som dimman döljer. sightRetrySeconds: väntan innan en sådan byggnad provas igen.
    patienceSeconds: har datorn väntat så länge på en resurs som den redan har producenter för byggs ytterligare en (högst maxPerType av varje typ).
    pain: flaskhalsar. threshold = så många byggnader (i heltidsekvivalenter) måste sakna varan, cooldown = väntetid innan samma vara åtgärdas igen.
@@ -36,7 +40,7 @@ CityBuilder.Config.ai = {
   explore: { step: 33, maxScouts: 36 },
   lookouts: 8,                        // högst så många utkikstorn bygger datorn för att hitta råvaror den inte ser (fog of war gäller den som spelaren)
   sightRetrySeconds: 10,              // väntetid innan en byggnad vars råvara inte syns provas igen (när utkikstornet står klart)
-  attack: { fromLevel: 40, soldiers: [6, 2, 40], maxTowers: 12, afterSeconds: 1800, bigForce: 8 },   // datorn anfaller från bana fromLevel, när den har [start, +per bana, tak] soldater, tidigast afterSeconds in i spelet och bara om den sett något av motståndaren
+  attack: { fromLevel: 40, soldiers: [8, .7, 40], share: .5, minHome: 4, retreat: .2, restSeconds: 300, gather: .7, gatherSeconds: 30, idleSeconds: 120, patrolSeconds: 45, maxTowers: 12, afterSeconds: 1200, bigForce: 8 },   // se attack ovan
   pain: { threshold: 0.8, cooldown: 75, stock: 8 },   // stock: finns så här mycket av varan i lagret byggs ingen ny producent (det är bärarna som inte hinner)
   storage: { high: 0.85, resume: 0.6, build: 0.75, watch: ['wood', 'plank', 'stone', 'brick', 'clay', 'grain', 'iron_ore', 'iron', 'charcoal', 'leather', 'meat', 'fish', 'bread', 'flour'] },   // watch: varor vars fyllnad avgör om ett nytt lager behövs
   limits: { equipment: 4, gear: 14, charcoal: 30, tar: 10, ash: 10, bone: 10, blood: 10, straw: 40, seeds: 20, plank: [60, 1.5], stone: [60, 1.5], brick: [30, 1], wood: [80, 1], grain: [40, .5], leather: [30, .3], water: [40, .5], clay: [30, .5], iron_ore: [20, .3], iron: [20, .3], bread: [40, .8], meat: [30, .5], fish: [30, .5], meal: [30, .5] },   // tak per vara: tal, eller [grund, per byggnad]

@@ -499,7 +499,7 @@
       const watch = unit.watch ||= { x: unit.x, y: unit.y, since: this.time, strikes: 0 };
       if (Math.hypot(unit.x - watch.x, unit.y - watch.y) > .3) { watch.x = unit.x; watch.y = unit.y; watch.since = this.time; watch.strikes = 0; return; }
       if (this.time - watch.since < STUCK_SECONDS || this.time - (unit.lastAttackAt ?? -Infinity) < STUCK_SECONDS) return;
-      const home = unit.quarters && !unit.quarters.removed ? unit.quarters : null, flag = home ? Garrison.flagOf(home) : null;
+      const home = unit.quarters && !unit.quarters.removed ? unit.quarters : null, flag = Garrison.flagFor(unit);
       if (flag ? Utils.distance(unit.x - flag.x - .5, unit.y - flag.y - .5) <= POST_TOLERANCE : !home && unit.post && Utils.distance(unit.x - unit.post.x, unit.y - unit.post.y) <= POST_TOLERANCE) { watch.since = this.time; return; }   // står där den ska
       watch.since = this.time;
       watch.strikes++;
@@ -524,13 +524,12 @@
     // bekämpas), annars sin byggnad, annars sin post
     anchorOf(unit) {
       if (unit.definition.isMonster) return Monsters.anchorOf(unit);
-      const home = unit.quarters;
+      const home = unit.quarters, flag = Garrison.flagFor(unit);
+      if (flag) {
+        const radius = Flags.radius(), onTheWay = Utils.distance(unit.x - flag.x - .5, unit.y - flag.y - .5) > radius;
+        return onTheWay ? { x: unit.x, y: unit.y, radius } : { x: flag.x + .5, y: flag.y + .5, radius };
+      }
       if (home && !home.removed) {
-        const flag = Garrison.flagOf(home), radius = Flags.radius();
-        if (flag) {
-          const onTheWay = Utils.distance(unit.x - flag.x - .5, unit.y - flag.y - .5) > radius;
-          return onTheWay ? { x: unit.x, y: unit.y, radius } : { x: flag.x + .5, y: flag.y + .5, radius };
-        }
         return { x: home.x + .5, y: home.y + .5, radius: Garrison.radius(home) };
       }
       if (home) Garrison.release(unit); // byggnaden finns inte längre
@@ -541,7 +540,7 @@
 
     // Byggnaden som soldatens flagga står på, om den är fientlig (annars null)
     flagTarget(unit) {
-      const home = unit.quarters, flag = home && !home.removed ? Garrison.flagOf(home) : null;
+      const flag = Garrison.flagFor(unit);
       const building = flag && World.buildingAt(flag.x, flag.y);
       return building && !building.removed && Players.isHostile(unit.player, building.player) ? building : null;
     },
@@ -592,7 +591,7 @@
     // Inga fiender: gå hem och stig in, eller tillbaka till posten
     standDown(unit) {
       if (unit.definition.isMonster) return Monsters.rest(unit);
-      const home = unit.quarters, flag = home && !home.removed ? Garrison.flagOf(home) : null;
+      const home = unit.quarters, flag = Garrison.flagFor(unit);
       if (flag) {   // till flaggan och stå kvar där
         if (Utils.distance(unit.x - flag.x - .5, unit.y - flag.y - .5) > POST_TOLERANCE) this.goTo(unit, flag, () => [Jobs.walkTo(flag.x, flag.y)]);
         else if (unit.mode === 'return') { unit.mode = 'idle'; unit.goal = null; }

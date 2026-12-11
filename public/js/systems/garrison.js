@@ -54,6 +54,13 @@
     // Spelarens flagga om byggnadens soldater ska gå dit (attackläge och en flagga finns), annars undefined
     flagOf: building => Garrison.isAttacking(building) ? CityBuilder.Flags.of(building.player) : undefined,
 
+    // Flaggan soldaten följer: en soldat i datorns anfallsgrupp (unit.raid, se AI.raid) går alltid mot datorns flagga, andra bara om deras byggnad är i attackläge
+    flagFor(unit) {
+      if (unit.raid) return CityBuilder.Flags.of(unit.player);
+      const home = unit.quarters;
+      return home && !home.removed ? this.flagOf(home) : undefined;
+    },
+
     // Hur långt byggnadens soldater letar efter fiender när de vaktar byggnaden
     radius: building => building.guard ?? building.definition.job.searchRadius ?? Config.settings.military.searchRadius,   // guard: storyns egen vaktradie (story.js, start.buildings)
 
@@ -105,17 +112,21 @@
       if (index >= 0) building.deployed.splice(index, 1);
     },
 
-    // Skickar ut alla soldater som är inne mot en fiende
-    deploy(building, target) {
+    // Skickar ut soldaterna som är inne mot en fiende (högst limit). Returnerar de utskickade.
+    deploy(building, target, limit = Infinity) {
       this.ensure(building);
+      const sent = [];
       for (const [kind, count] of Object.entries(building.garrison)) {
-        for (let i = 0; i < count; i++) {
+        const leaving = Math.min(count, limit - sent.length);
+        for (let i = 0; i < leaving; i++) {
           const unit = CityBuilder.Combat.spawnSoldier(kind, building.x, building.y, building.player);
           unit.target = target;
           this.assign(unit, building);
+          sent.push(unit);
         }
-        delete building.garrison[kind];
+        if (leaving < count) building.garrison[kind] = count - leaving; else delete building.garrison[kind];
       }
+      return sent;
     },
 
     // En utskickad soldat är hemma igen: tas bort ur världen och räknas som inne (hel och återställd)
