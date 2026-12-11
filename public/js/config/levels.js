@@ -812,7 +812,8 @@
     let goals = null;
     const goal = () => {
       if (data.end === 'hq') return { items: [{ key: 'm:eliminate', type: 'eliminate', amount: 1 }], par: 0 };
-      if (data.end === 'fog') return { items: [{ key: 'm:fog', type: 'fog', amount: 1 }], par: 0 };   // håll ut tills dimman lyft (Eye of Shades förstörd)
+      if (data.end === 'fog') return { items: [{ key: 'm:fog', type: 'fog', amount: 1 }], par: 0 };
+      if (data.end === 'boss') return { items: [{ key: 'm:boss', type: 'boss', amount: 1 }], par: 0 };   // besegra bossen (scensteget boss), som står bakom fiendens bas   // håll ut tills dimman lyft (Eye of Shades förstörd)
       if (!data.goals) return { ...base.goal, par: 0 };
       const start = startingResourcesAt(number);
       return {
@@ -980,6 +981,7 @@
       case 'destroy': return progress.destroyed[item.id] || 0;
       case 'eliminate': return progress.won ? item.amount : progress.rivalsDown;
       case 'fog': return progress.told['fog:lifted'] ? 1 : 0;
+      case 'boss': return progress.told['boss:down'] ? 1 : 0;
       default: return Economy() ? Economy().totalAmount(item.resource) : 0;
     }
   };
@@ -996,7 +998,7 @@
   const starsFor = seconds => { const par = state.info.goal.par; return 1 + (seconds <= par ? 1 : 0) + (seconds <= par * 0.6 ? 1 : 0); };
 
   const Systems = CityBuilder.Systems = CityBuilder.Systems || {};
-  const goalsDone = () => progress.won || evaluate().every(item => item.done);
+  const goalsDone = () => (progress.won && state.info.story?.end !== 'boss') || evaluate().every(item => item.done);   // med en boss räcker det inte att basen faller
   // Händelser med end: true körs när alla mål är uppnådda, och kapitlet avslutas först efter dem
   const endEventPending = () => (state.info.story?.events || []).some((event, i) => event.end && !progress.told['event:' + i]);
   Systems.levels = {

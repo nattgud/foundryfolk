@@ -2189,7 +2189,7 @@
 				rivals: 1,
 				ai: 58,
 				races: { 2: "demon" },
-				end: "hq",
+				end: "boss",   // Onden står bakom sin bas (scensteget boss i the_gate) och måste dödas
 				meteorProof: ["knight"],
 				dialogue: [
 					say("narrator", "Smoke gathers at the last gate, and a voice speaks from it."),
@@ -2225,6 +2225,7 @@
 							{ id: "lords", image: "images/units/demon/baeltharandmordrath.png", size: 24, at: [52, 0], script: [] },
 						],
 						scene: [
+							{ boss: "onden" },
 							{ weather: "fog" },
 							{ camera: [30, 0], zoom: 1 },
 							{ scenery: { at: [50, 0], radius: 7, share: 25, add: "runes" } },

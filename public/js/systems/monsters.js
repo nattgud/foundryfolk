@@ -91,12 +91,27 @@
       CityBuilder.Sound?.play('monster_roar');
     },
 
-    addSummoned(kind, x, y, hp, post) {
-      const unit = CityBuilder.Combat.spawnSoldier(kind, x, y, Players.MONSTER);
+    addSummoned(kind, x, y, hp, post, player = Players.MONSTER) {
+      const unit = CityBuilder.Combat.spawnSoldier(kind, x, y, player);
       unit.post = post || { x: x + .5, y: y + .5 };
       if (hp != null) unit.hp = hp;
       this.summoned.push(unit);
       return unit;
+    },
+
+    // En boss (definition.boss) i den första fiendens lag, på andra sidan om dess HQ sett från spelarens bas: man måste igenom basen för att nå honom.
+    // Bara en åt gången, och aldrig igen när han är besegrad (Levels: 'boss:down').
+    boss(kind) {
+      const player = Players.ENEMY;
+      if (!Config.units[kind]?.boss || CityBuilder.Levels?.told('boss:down') || this.summoned.some(unit => !unit.removed && unit.kind === kind)) return null;
+      const rival = World.buildings.find(building => building.type === 'hq' && building.player === player), home = World.headquarters;
+      if (!rival || !home) return null;
+      const angle = Math.atan2(rival.y - home.y, rival.x - home.x);
+      for (let reach = 3; reach <= 9; reach++) for (const turn of [0, .3, -.3, .6, -.6]) {
+        const x = Math.round(rival.x + .5 + Math.cos(angle + turn) * reach), y = Math.round(rival.y + .5 + Math.sin(angle + turn) * reach);
+        if (walkable(x, y)) return this.addSummoned(kind, x, y, null, null, player);
+      }
+      return null;
     },
 
     // ---- Beteende (anropas av Combat) -------------------------------------------------------------
@@ -225,14 +240,14 @@
 
     // Sparning: hordens tillstånd och levande raiders (monstren på kartan sparas som djuren, se Animals.pack)
     pack() {
-      return { warned: this.warned, spawned: this.spawned, over: this.over, raiders: this.raiders.filter(unit => !unit.removed).map(unit => [unit.kind, unit.x, unit.y, unit.hp]), summoned: this.summoned.filter(unit => !unit.removed).map(unit => [unit.kind, unit.x, unit.y, unit.hp, unit.post.x, unit.post.y]) };
+      return { warned: this.warned, spawned: this.spawned, over: this.over, raiders: this.raiders.filter(unit => !unit.removed).map(unit => [unit.kind, unit.x, unit.y, unit.hp]), summoned: this.summoned.filter(unit => !unit.removed).map(unit => [unit.kind, unit.x, unit.y, unit.hp, unit.post.x, unit.post.y, unit.player]) };
     },
 
     restore(data) {
       this.reset();
       if (!data) return;
       Object.assign(this, { warned: !!data.warned, spawned: !!data.spawned, over: !!data.over });
-      for (const [kind, x, y, hp, postX, postY] of data.summoned || []) if (Config.units[kind]?.isMonster) this.addSummoned(kind, x - .5, y - .5, hp, { x: postX, y: postY });
+      for (const [kind, x, y, hp, postX, postY, player] of data.summoned || []) if (Config.units[kind]?.isMonster) this.addSummoned(kind, x - .5, y - .5, hp, { x: postX, y: postY }, player ?? Players.MONSTER);
       if (!World.headquarters) return;
       for (const [kind, x, y, hp] of data.raiders || []) if (Config.units[kind]?.raider) this.addRaider(kind, x - .5, y - .5, hp);
     },

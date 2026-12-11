@@ -63,7 +63,7 @@
       story.chapters.forEach((chapter, index) => {
         const here = 'Kapitel ' + (index + 1) + (chapter.name ? ' (' + chapter.name + ')' : '');
         if (!chapter.name) list.push(here + ': namn saknas');
-        if (!chapter.goals && chapter.end !== 'hq' && chapter.end !== 'fog') list.push(here + ': inga mål och inget end');
+        if (!chapter.goals && chapter.end !== 'hq' && chapter.end !== 'fog' && chapter.end !== 'boss') list.push(here + ': inga mål och inget end');
         checkLines(here + ' dialog', chapter.dialogue);
         checkLines(here + ' after', chapter.after);
         const ids = new Set();

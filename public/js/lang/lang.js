@@ -330,6 +330,7 @@
       'Destroy enemy {name}: {have}/{need}': 'Förstör fiendens {name}: {have}/{need}',
       'Hold out until the fog lifts': 'Håll ut tills dimman lyfter',
       'Destroy the enemy base': 'Förstör fiendens bas',
+      'Defeat Onden behind the enemy base': 'Besegra Onden bakom fiendens bas',
       'Your base was destroyed': 'Din bas har förstörts',
       'Try the level again': 'Försök banan igen',
       'New: {list}': 'Nytt: {list}',

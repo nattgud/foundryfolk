@@ -28,7 +28,7 @@
      Scener: event.scene = [ { spawn: spec }, { who: id, walk: mål }, { tell: [rader] }, { wait: s }, { camera: mål, zoom: 1-5 (valfritt), reveal: rutor (valfritt; det kameran visar syns genom dimman under scenen, standard halva skärmen, 0 = inte) }, ... ]. Stegen sker i ordning, ett i taget (together: true på ett steg = det börjar samtidigt som förra steget, och nästa steg väntar på båda).
      Grupp: spawn med count: n skapar n st (id#1 ... id#n) på samma ruta. Ett steg med gruppens id gäller alla: de går med en kort fördröjning var (ett led) och slutar på samma ruta (högst 20 per ruta, resten på rutorna runt); bara den första talar.
      Steg utan person (hela scenen): letter: { lines, signature | throne, greeting } (brev, scenen väntar tills det läses), music: spec | null, give: { resurs: n }, weather: 'rain', tornado: radie, super: radie, meteors: sekunder (+ where: mål),
-                          meteor: { at, radius (slumpad ruta inom den), big: true } (en enda meteor, utan varning),
+                          meteor: { at, radius (slumpad ruta inom den), big: true } (en enda meteor, utan varning), boss: enhetstyp (t.ex. 'onden': ställs bakom fiendens HQ, en gång),
                           ground: { at, radius, share, to: 'grass' | 'dirt' | 'sand' } (marken), terrain: { at, radius, share, to: terrängtyp (utan = behåll), amount } (träd, malm, berg ... på marken; to: 'grass' = tom),
                           scenery: { at, radius, share, add: typ, layer, turn (0-3 kvarts varv medurs), flip (true = spegla) } eller { at, radius, remove: typ | 'all' } (kulisser)
      enter: true          (på ett spawn-steg i en scen) personen börjar på närmaste ruta utom synfältet (kanten av dimman) och går dit 'at' pekar; scenen väntar tills den är framme (spawn: { ..., fog: true } gör samma utanför scener). Med ett mål i stället för true kommer den från det hållet: enter: 'rival', enter: [dx, dy]
@@ -57,7 +57,7 @@
 
   const LEAVE_LAYER = { blood: 0, corpse: 1, skeleton: 1 };
   const layerOf = type => LEAVE_LAYER[type] ?? (/^(corpse|skeleton)\d*$/.test(type) ? 1 : 0);   // lik och skelett ligger ovanpå blod, även de enskilda bilderna (corpse3, skeleton1)
-  const EFFECTS = ['music', 'give', 'weather', 'tornado', 'super', 'meteors', 'meteor', 'ground', 'terrain', 'scenery'];   // steg utan person (se effect)
+  const EFFECTS = ['music', 'boss', 'give', 'weather', 'tornado', 'super', 'meteors', 'meteor', 'ground', 'terrain', 'scenery'];   // steg utan person (se effect)
   const OPEN = new Set(['grass']);
   const GROUP_GAP = .1, GROUP_MAX = 100, PER_TILE = 20;   // grupp: sekunder mellan två medlemmars start, högst så många på en ruta (resten flödar över till rutorna runt)
   // Rutorna kring målet i den ordning de fylls: målrutan först, sedan de närmaste
@@ -293,6 +293,7 @@
     // Ändringar av världen: { ground | terrain | scenery: { at: mål, radius: rutor (0 = en ruta), share: % av rutorna (standard 100), ... } }. Returnerar false om steget inte gick att göra.
     effect(step, scene, i) {
       const Story = CityBuilder.Story;
+      if (step.boss) { CityBuilder.Monsters?.boss(step.boss); return true; }   // bossen ställs bakom fiendens HQ (Monsters.boss), en gång
       if (step.music !== undefined) { levels().progressRef().told[`scene:${scene.id}:${i}:music`] = true; return true; }   // Story.update läser av dem
       for (const key of ['give', 'weather', 'tornado', 'super', 'meteors']) if (step[key] !== undefined) { Story.fire({ [key]: step[key], where: step.where }, scene.ctx); return true; }
       if (step.meteor) {   // en enda meteor: { at, radius (slumpad ruta inom den), big }

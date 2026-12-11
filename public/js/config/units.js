@@ -429,4 +429,28 @@ Object.assign(CityBuilder.Config.units, {
 		hitSound: "ogre_hit",
 		dieSound: "ogre_die",
 	},
+	// Bossen i sista kapitlet (scensteget boss: 'onden'). Står bakom fiendens HQ och försvarar området närmast. Ett kapitel med end: 'boss' är vunnet när han dör.
+	onden: {
+		...MONSTER_DEFAULTS,
+		boss: true,
+		name: "Onden",
+		image: "images/units/demon/greater_demon.png",
+		maxHp: 1800,
+		armor: 6,
+		attackDamage: 45,
+		attackRange: 1.8,
+		attackCooldown: 1.6,
+		sweep: 1.8,
+		speedMultiplier: 0.5,
+		roam: 3,
+		aggro: 6,
+		from: Infinity,   // finns aldrig på kartan av sig själv
+		spawnWeight: 0,
+		color: "#8a1010",
+		fallbackSize: 12,
+		imageSize: 60,
+		attackSound: "ogre_attack",
+		hitSound: "ogre_hit",
+		dieSound: "troll_die",
+	},
 });

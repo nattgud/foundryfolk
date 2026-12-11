@@ -160,7 +160,7 @@
       const selector = who => who && typeof who === 'object' ? { who: UNIT, pick: who.pick || 'trigger', side: who.side || '', kind: who.kind || '' } : { who };
       const stepOf = raw => {
         if (!raw || typeof raw !== 'object') return null;
-        const known = ['spawn', 'enter', 'attack', 'shoot', 'for', 'with', 'hits', 'who', 'walk', 'say', 'leave', 'vanish', 'tell', 'wait', 'camera', 'zoom', 'reveal', 'together', 'follow', 'otherwise', 'letter', 'music', 'give', 'weather', 'tornado', 'super', 'meteors', 'where', 'ground', 'terrain', 'scenery', 'meteor'];
+        const known = ['spawn', 'enter', 'attack', 'shoot', 'for', 'with', 'hits', 'who', 'walk', 'say', 'leave', 'vanish', 'tell', 'wait', 'camera', 'zoom', 'reveal', 'together', 'follow', 'otherwise', 'letter', 'music', 'boss', 'give', 'weather', 'tornado', 'super', 'meteors', 'where', 'ground', 'terrain', 'scenery', 'meteor'];
         if (Object.keys(raw).some(key => !known.includes(key))) return null;
         let step = null;
         if (raw.spawn && raw.spawn.id && Object.keys(raw.spawn).every(key => ['id', 'image', 'race', 'count', 'size', 'gap', 'at'].includes(key))) { const c = castOf(raw.spawn); step = { type: raw.enter ? 'enter' : 'appear', who: c.id, arg: targetIn(raw.spawn.at), ...(raw.enter && raw.enter !== true ? { dir: raw.enter } : {}) }; }
@@ -177,6 +177,7 @@
         else if (raw.music !== undefined) { const m = raw.music; if (m === null) step = { type: 'music', arg: { mode: 'default' } }; else if (typeof m === 'string' || Array.isArray(m)) step = { type: 'music', arg: { mode: 'set', calm: [].concat(m).join(', '), battle: '', battleOff: false } }; else if (m && typeof m === 'object' && Object.keys(m).every(key => key === 'calm' || key === 'battle')) step = { type: 'music', arg: { mode: 'set', calm: [].concat(m.calm || []).join(', '), battle: m.battle === false ? '' : [].concat(m.battle || []).join(', '), battleOff: m.battle === false } }; }
         else if (raw.give && typeof raw.give === 'object' && Object.keys(raw.give).length === 1) { const [res, n] = Object.entries(raw.give)[0]; step = { type: 'give', arg: { res, n } }; }
         else if (typeof raw.weather === 'string') step = { type: 'weather', arg: raw.weather };
+        else if (typeof raw.boss === 'string') step = { type: 'boss', arg: raw.boss };
         else if (['tornado', 'super', 'meteors'].some(key => +raw[key] > 0)) { const key = ['tornado', 'super', 'meteors'].find(k => +raw[k] > 0); step = { type: key, arg: +raw[key], ...(raw.where !== undefined ? { where: targetIn(raw.where) } : {}) }; }
         else if (raw.meteor && raw.meteor.at !== undefined) step = { type: 'meteor', arg: { at: targetIn(raw.meteor.at), radius: raw.meteor.radius || 0, big: !!raw.meteor.big } };
         else if (raw.ground && raw.ground.at !== undefined && ['grass', 'dirt', 'sand'].includes(raw.ground.to)) step = { type: 'ground', arg: { at: targetIn(raw.ground.at), radius: raw.ground.radius || 0, share: raw.ground.share ?? 100, to: raw.ground.to } };
@@ -378,7 +379,7 @@
     const flatSteps = steps => steps.flatMap(s => [s, ...flatSteps(s.otherwise || [])]);
     const PICK_OPT = [['trigger', 'den som utlöste händelsen'], ['nearest', 'den som är närmast basen'], ['random', 'en slumpad']];
     const TARGETED = ['walk', 'attack', 'shoot', 'appear', 'enter', 'camera', 'ground', 'terrain', 'scenery', 'meteor'], STORMS = ['tornado', 'super', 'meteors'];   // steg med en plats; stormarnas plats är valfri
-    const NO_WHO = ['dialog', 'wait', 'camera', 'letter', 'music', 'give', 'weather', 'ground', 'terrain', 'scenery', 'meteor', ...STORMS];   // dessa hör till scenen, inte till en person
+    const NO_WHO = ['dialog', 'wait', 'camera', 'letter', 'music', 'boss', 'give', 'weather', 'ground', 'terrain', 'scenery', 'meteor', ...STORMS];   // dessa hör till scenen, inte till en person
     const groundName = id => ({ grass: 'gräs', dirt: 'jord', sand: 'sand' })[id] || id;
     const terrainName = id => Config.terrain[id]?.name || id;
     const areaText = a => `vid ${targetText(a.at)}${+a.radius > 0 ? ', radie ' + a.radius : ''}${a.share !== undefined && +a.share < 100 ? ', ' + a.share + ' % av rutorna' : ''}`;
@@ -400,6 +401,7 @@
         case 'music': return s.arg.mode === 'default' ? 'Tillbaka till standardmusiken' : `Byter musik${s.arg.calm ? ' (lugn: ' + s.arg.calm + ')' : ''}${s.arg.battleOff ? ', ingen stridsmusik' : s.arg.battle ? ' (strid: ' + s.arg.battle + ')' : ''}`;
         case 'give': return `Spelaren får ${s.arg.n} ${s.arg.res}`;
         case 'weather': return `Vädret blir ${s.arg}`;
+        case 'boss': return `Bossen ${s.arg} ställs bakom fiendens bas`;
         case 'tornado': return `Tornado, radie ${s.arg}, ${s.where === undefined ? 'som vanligt (nära basen)' : 'vid ' + targetText(s.where)}`;
         case 'super': return `Superstorm, radie ${s.arg}, ${s.where === undefined ? 'som vanligt (nära basen)' : 'vid ' + targetText(s.where)}`;
         case 'meteors': return `Meteorer i ${s.arg} s, ${s.where === undefined ? 'som vanligt (nära basen)' : 'vid ' + targetText(s.where)}`;
@@ -449,6 +451,7 @@
           case 'music': step = { music: musicSpec(s.arg) }; break;
           case 'give': step = { give: { [s.arg.res]: Math.max(1, Math.floor(+s.arg.n) || 1) } }; break;
           case 'weather': step = { weather: s.arg }; break;
+          case 'boss': step = { boss: s.arg }; break;
           case 'tornado': case 'super': case 'meteors': step = { [s.type]: +s.arg || 1 }; if (s.where !== undefined) step.where = s.where === TRIGGER ? { trigger: true } : s.where; break;
           case 'meteor': step = { meteor: { at: s.arg.at === TRIGGER ? { trigger: true } : s.arg.at, ...(+s.arg.radius > 0 ? { radius: Math.floor(+s.arg.radius) } : {}), ...(s.arg.big ? { big: true } : {}) } }; break;
           case 'ground': step = { ground: { ...areaOf(s.arg), to: s.arg.to } }; break;
@@ -486,7 +489,7 @@
     }
     const soldierKinds = Object.entries(Config.units).filter(([, d]) => d.isSoldier && !d.isMonster).map(([id]) => id);
     const sceneryIds = Object.keys(Config.story.sceneryTypes || {}), weatherIds = Object.keys(Config.settings.weather?.chances || {}), terrainIds = Object.keys(Config.terrain).filter(id => !['water', 'dirt', 'lava'].includes(id));
-    const FXD = () => ({ letterText: '', letterGreeting: '', letterFrom: '', letterThrone: false, musicMode: 'set', musicCalm: '', musicBattle: '', battleOff: false, giveRes: resourceIds[0] || 'wood', giveN: 10, weatherType: weatherIds[0] || '', fxNum: '', radius: 0, share: 100, groundTo: 'sand', terrainTo: '', amount: '', scenMode: 'add', scenType: sceneryIds[0] || '', scenLayer: '', scenTurn: 0, scenFlip: false, meteorBig: false, atkFor: 'once', atkSecs: 5, atkHits: 3, atkWith: '' });
+    const FXD = () => ({ letterText: '', letterGreeting: '', letterFrom: '', letterThrone: false, musicMode: 'set', musicCalm: '', musicBattle: '', battleOff: false, giveRes: resourceIds[0] || 'wood', giveN: 10, weatherType: weatherIds[0] || '', bossType: 'onden', fxNum: '', radius: 0, share: 100, groundTo: 'sand', terrainTo: '', amount: '', scenMode: 'add', scenType: sceneryIds[0] || '', scenLayer: '', scenTurn: 0, scenFlip: false, meteorBig: false, atkFor: 'once', atkSecs: 5, atkHits: 3, atkWith: '' });
     let castDraft = { id: '', image: defaultImage, race: '', count: 1 }, stepDraft = { who: '', type: 'walk', target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineWho: speakerIds[0] || 'narrator', lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, parent: null, pick: 'trigger', side: '', kind: '', follow: false, ...FXD() };
     const resetStep = () => { if (stepDraft.who === UNIT) stepDraft.who = ''; stepDraft = { ...stepDraft, target: 'hq', text: '', secs: 2, wait: 3, lines: [], lineMood: 'calm', lineText: '', lineEdit: null, editing: null, keepArg: null, zoom: '', reveal: '', together: false, pick: 'trigger', side: '', kind: '', follow: false, dir: '', keepDir: null, ...FXD() }; };
     const moodIds = () => Object.keys(Config.story.voice?.moods || { calm: 1 });
@@ -499,7 +502,7 @@
     const STEP_TYPES = [
       ['Personer', [['walk', 'går till…'], ['appear', 'dyker upp vid…'], ['enter', 'kommer fram ur dimman och går till…'], ['say', 'säger (pratbubbla)'], ['attack', 'ANFALLER (slår eller skjuter på…)'], ['shoot', 'SKJUTER ett skott (katapult) mot…'], ['leave', 'lämnar scenen (går mot dimman)'], ['vanish', 'försvinner direkt']]],
       ['Berättelse och kamera', [['dialog', 'DIALOG (dialogruta, flera personer)'], ['letter', 'BREV'], ['camera', 'KAMERAN flyttar till…'], ['wait', 'VÄNTA (sekunder)']]],
-      ['Ljud och väder', [['music', 'MUSIK byts'], ['weather', 'VÄDER ändras'], ['tornado', 'TORNADO'], ['super', 'SUPERSTORM'], ['meteors', 'METEORER (en storm)'], ['meteor', 'METEOR (en enda)']]],
+      ['Ljud och väder', [['music', 'MUSIK byts'], ['weather', 'VÄDER ändras'], ['tornado', 'TORNADO'], ['super', 'SUPERSTORM'], ['meteors', 'METEORER (en storm)'], ['meteor', 'METEOR (en enda)'], ['boss', 'BOSS ställs bakom fiendens bas']]],
       ['Världen', [['ground', 'MARKEN ändras (gräs, jord, sand)'], ['terrain', 'TERRÄNG / RESURS ändras (träd, malm, berg ...)'], ['scenery', 'KULISSER läggs till / tas bort']]],
       ['Spelaren', [['give', 'SPELAREN får varor']]],
     ];
@@ -523,6 +526,7 @@
           <div class="hint" style="margin:0">En byggnad (även en död) tar riktig skada. En person blinkar rött. Målet kan också vara en tom ruta.</div>`;
         case 'shoot': return `<div class="row">Skjutvapen ${select('', [['', 'catapult'], ...soldierKinds.filter(id => C.Config.units[id].attackRange > 2 && id !== 'catapult').map(id => [id, id])], d.atkWith, 'stepDraft.atkWith')} <span class="hint">hela skottet: flygning, träff och eld. Målet kan vara en tom ruta.</span></div>`;
         case 'weather': return `<div class="row">${select('', weatherIds, d.weatherType, 'stepDraft.weatherType')}</div>`;
+        case 'boss': return `<div class="row">${select('', Object.keys(Config.units).filter(k => Config.units[k].boss), d.bossType, 'stepDraft.bossType')} <span class="hint">kapitlet vinns när bossen dör om det har end: 'boss'</span></div>`;
         case 'tornado': case 'super': return `<div class="row">Radie ${num('fxNum', 60)}</div>`;
         case 'meteors': return `<div class="row">Under ${num('fxNum', 60)} sekunder</div>`;
         case 'meteor': return `<div class="row">Storlek ${select('', [['', 'liten'], ['1', 'stor (krater och eldar)']], d.meteorBig ? '1' : '', 'stepDraft.meteorBig')} Slumpas inom ${num('radius', 60)} rutor <span class="hint">0 = exakt på rutan</span></div>`;
@@ -744,6 +748,7 @@
             case 'music': if (d.musicMode === 'set' && !listOf(d.musicCalm).length && !listOf(d.musicBattle).length && !d.battleOff) { notice('Skriv en musikfil, eller välj "tillbaka till standardmusiken".'); return null; } step.arg = { mode: d.musicMode, calm: d.musicCalm, battle: d.musicBattle, battleOff: !!d.battleOff }; break;
             case 'give': if (!(+d.giveN > 0)) { notice('Skriv ett antal.'); return null; } step.arg = { res: d.giveRes, n: Math.floor(+d.giveN) }; break;
             case 'weather': if (!d.weatherType) { notice('Välj ett väder.'); return null; } step.arg = d.weatherType; break;
+            case 'boss': if (!d.bossType) { notice('Välj en boss.'); return null; } step.arg = d.bossType; break;
             case 'tornado': case 'super': case 'meteors': if (!(+d.fxNum > 0)) { notice(d.type === 'meteors' ? 'Skriv hur många sekunder.' : 'Skriv en radie.'); return null; } step.arg = +d.fxNum; if (target) step.where = target; break;
             case 'meteor': step.arg = { at: target, radius: Math.max(0, Math.floor(+d.radius) || 0), big: !!d.meteorBig }; break;
             case 'ground': step.arg = { ...area(target), to: d.groundTo }; break;
@@ -777,6 +782,7 @@
         else if (s.type === 'music') Object.assign(stepDraft, { musicMode: a.mode, musicCalm: a.calm || '', musicBattle: a.battle || '', battleOff: !!a.battleOff });
         else if (s.type === 'give') Object.assign(stepDraft, { giveRes: a.res, giveN: a.n });
         else if (s.type === 'weather') stepDraft.weatherType = a;
+        else if (s.type === 'boss') stepDraft.bossType = a;
         else if (s.type === 'say') { stepDraft.text = s.arg.text; stepDraft.secs = s.arg.secs || 2; }
         else if (s.type === 'wait') stepDraft.wait = s.arg;
         else if (s.type === 'dialog') stepDraft.lines = s.arg.map(ln => ({ who: ln.who, ...moodOfLine(ln.text) }));

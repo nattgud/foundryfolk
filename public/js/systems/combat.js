@@ -246,6 +246,7 @@
       if (attacker?.player === Players.HUMAN && Players.isPlayer(target.player) && Players.isHostile(Players.HUMAN, target.player)) Levels?.onDefeated?.(target);   // monster räknas inte mot banans mål
       if (isBuilding(target)) return this.destroyBuilding(target);
       const unit = target;
+      if (unit.definition.boss) Levels?.markTold('boss:down');   // målet för ett kapitel med end: 'boss'
       if (attacker && unit.definition.isSoldier && !unit.definition.isMonster && Players.isHostile(attacker.player, unit.player)) Garrison.addSouls(attacker.player);   // själar till Altar of Souls
       if (attacker && unit.definition.isSoldier && !unit.definition.isMonster && Players.isHostile(attacker.player, unit.player)) {
         // Vissa raser (demoner) får råvaror av varje dödad fientlig soldat (races[ras].killLoot), om lagret har plats
@@ -320,7 +321,7 @@
     eliminate(player, restoring = false) {
       for (const building of [...World.buildings]) if (building.player === player) CityBuilder.Construction.dismantle(building, false);
       CityBuilder.Civils?.clearPlayer(player);   // hens civila byggnader försvinner med resten
-      for (const unit of [...World.units]) if (unit.player === player) { if (player === Players.HUMAN) this.kill(unit); else this.rout(unit); }   // en utslagen dator: enheterna flyr mot närmaste dimma och försvinner när de inte syns
+      for (const unit of [...World.units]) if (unit.player === player && !unit.definition.boss) { if (player === Players.HUMAN) this.kill(unit); else this.rout(unit); }   // en boss står kvar tills han är besegrad   // en utslagen dator: enheterna flyr mot närmaste dimma och försvinner när de inte syns
       if (player !== Players.HUMAN) Players.active = Players.active.filter(other => other !== player);
       // Kapitel som slutar när dimman lyfter (end: 'fog'): faller basen faller också Eye of Shades, och dimman lyfter. Det är målet, inte en förlust. Och när dimman väl lyft är banan klarad:
       // faller basen medan scenerna efteråt spelas (dimman lyfter-händelsen) är det inte heller en förlust.
