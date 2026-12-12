@@ -2335,7 +2335,8 @@
 					{
 						id: "meteor_storm",
 						at: 780,
-						meteors: 60,
+						meteors: 40,
+						where: [30, 0],   // ute vid demonernas kolonn, inte över spelarens bas (för effekten)
 						scene: [
 							{ camera: [30, 0], zoom: 2 },
 							{ spawn: { id: "march", image: "images/units/swordsman.png", race: "demon", count: 10, at: [44, 2] }, enter: true },
