@@ -171,7 +171,7 @@
         const spot = here || Weather.tornadoSpot() || (hq && { x: hq.x + 10, y: hq.y + 6, player: Players.HUMAN });
         if (spot) { if (event.super) { Weather.spawnSuper(spot.x, spot.y, event.super, TORNADO_LIFE, spot.player); Weather.tornadoes.at(-1).spareBases = true; } else Weather.spawnTornado(spot.x, spot.y, event.tornado, TORNADO_LIFE, spot.player); }
       }
-      if (event.meteors && (here || hq)) Weather.spawnMeteors(here ? here.x : hq.x + 8, here ? here.y : hq.y + 6, 10, event.meteors, event.where === 'rival' ? Players.ENEMY : undefined);   // meteorer över fiendens bas är fiendens egna (Onden kallar ner dem)
+      if (event.meteors && (here || hq)) Weather.spawnMeteors(here ? here.x : hq.x + 8, here ? here.y : hq.y + 6, 10, event.meteors, event.where === 'rival');   // över fiendens bas är de bara för synen (Onden kallar ner dem)
     },
 
     // Anfallsvågor: kapitlets egna fiender, oberoende av datorns vanliga anfallsregler (ai.js). chapter.waves:
