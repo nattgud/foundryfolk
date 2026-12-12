@@ -2310,7 +2310,7 @@
 					},
 					{
 						at: 540,
-						super: 8,
+						super: 2,   // som en vanlig tornados radie; supertornadon blir 1,5 gånger så stor
 						where: [30, -15],   // mellan baserna; den vänder bort från båda (Story: spareBases)
 						scene: [
 							{ camera: [8, 0], zoom: 2 },
